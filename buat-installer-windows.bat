@@ -32,7 +32,7 @@ if exist "target\installer\Warung Aju-1.0.0.exe" (
     exit /b 1
 )
 
-call mvn -q package
+call mvn -q clean package
 if errorlevel 1 (
     echo Gagal membuat JAR aplikasi.
     exit /b 1

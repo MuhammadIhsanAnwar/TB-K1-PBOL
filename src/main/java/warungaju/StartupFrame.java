@@ -18,9 +18,11 @@ import javax.swing.Timer;
 import javax.swing.WindowConstants;
 
 class StartupFrame extends JFrame {
+    private static final int CONNECTION_CHECK_TIMEOUT_MS = 10000;
     private final JLabel connectionStatus = new JLabel(
         "Memeriksa koneksi internet dan layanan Warung Aju...", SwingConstants.CENTER);
     private final JProgressBar progress = new JProgressBar();
+    private boolean startupTransitioned;
 
     StartupFrame() {
         setTitle("Warung Aju");
@@ -46,14 +48,19 @@ class StartupFrame extends JFrame {
         logo.setAlignmentX(CENTER_ALIGNMENT);
         logo.setMaximumSize(new Dimension(116, 116));
 
-        JLabel welcome = UI.htmlLabel("<html><div style='text-align:center;font-size:25px'>"
-            + "Selamat datang</div></html>");
+        JLabel welcome = new JLabel("Selamat datang", SwingConstants.CENTER);
         welcome.setFont(new Font(UI.FONT, Font.BOLD, 24));
-        welcome.setAlignmentX(CENTER_ALIGNMENT);
-        welcome.setMaximumSize(new Dimension(460, 40));
+        welcome.setForeground(UI.TEXT_LIGHT);
+        welcome.setHorizontalAlignment(SwingConstants.CENTER);
+        JPanel welcomeContainer = new JPanel(new BorderLayout());
+        welcomeContainer.setOpaque(false);
+        welcomeContainer.setPreferredSize(new Dimension(460, 40));
+        welcomeContainer.setMaximumSize(new Dimension(460, 40));
+        welcomeContainer.setAlignmentX(CENTER_ALIGNMENT);
+        welcomeContainer.add(welcome, BorderLayout.CENTER);
 
         JLabel subtitle = new JLabel(
-            "Menyiapkan ruang kerja keuangan usaha Anda", SwingConstants.CENTER);
+            "Menyiapkan Aplikasi ...", SwingConstants.CENTER);
         subtitle.setForeground(UI.TEXT_MUTED);
         subtitle.setFont(new Font(UI.FONT, Font.PLAIN, 14));
         subtitle.setAlignmentX(CENTER_ALIGNMENT);
@@ -74,7 +81,7 @@ class StartupFrame extends JFrame {
 
         content.add(logo);
         content.add(Box.createVerticalStrut(8));
-        content.add(welcome);
+        content.add(welcomeContainer);
         content.add(Box.createVerticalStrut(8));
         content.add(subtitle);
         content.add(Box.createVerticalStrut(22));
@@ -89,7 +96,9 @@ class StartupFrame extends JFrame {
     }
 
     private void checkConnection() {
-        new SwingWorker<SupabaseClient.ConnectionCheck, Void>() {
+        Timer timeout = new Timer(CONNECTION_CHECK_TIMEOUT_MS, null);
+        SwingWorker<SupabaseClient.ConnectionCheck, Void> worker =
+            new SwingWorker<SupabaseClient.ConnectionCheck, Void>() {
             @Override
             protected SupabaseClient.ConnectionCheck doInBackground() throws Exception {
                 return new SupabaseClient().checkConnection();
@@ -97,6 +106,8 @@ class StartupFrame extends JFrame {
 
             @Override
             protected void done() {
+                timeout.stop();
+                if (startupTransitioned) return;
                 try {
                     SupabaseClient.ConnectionCheck result = get();
                     if (result.httpStatus >= 400) {
@@ -115,18 +126,34 @@ class StartupFrame extends JFrame {
                     showConnectionUnavailable();
                     Throwable cause = ex.getCause();
                     if (cause != null) connectionStatus.setToolTipText(cause.getMessage());
+                } finally {
+                    finishStartup();
                 }
-
-                progress.setIndeterminate(false);
-                progress.setValue(100);
-                Timer next = new Timer(900, event -> {
-                    new AuthFrame().setVisible(true);
-                    dispose();
-                });
-                next.setRepeats(false);
-                next.start();
             }
-        }.execute();
+        };
+        timeout.addActionListener(event -> {
+            if (startupTransitioned) return;
+            connectionStatus.setForeground(UI.RED);
+            connectionStatus.setText("Pemeriksaan koneksi terlalu lama. Membuka halaman masuk...");
+            worker.cancel(true);
+            finishStartup();
+        });
+        timeout.setRepeats(false);
+        timeout.start();
+        worker.execute();
+    }
+
+    private void finishStartup() {
+        if (startupTransitioned) return;
+        startupTransitioned = true;
+        progress.setIndeterminate(false);
+        progress.setValue(100);
+        Timer next = new Timer(900, event -> {
+            new AuthFrame().setVisible(true);
+            dispose();
+        });
+        next.setRepeats(false);
+        next.start();
     }
 
     private void showConnectionUnavailable() {

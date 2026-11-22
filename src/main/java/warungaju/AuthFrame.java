@@ -5,8 +5,15 @@ import java.awt.CardLayout;
 import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.Font;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
 import java.awt.GridBagLayout;
 import java.awt.GridLayout;
+import java.awt.Insets;
+import java.awt.RenderingHints;
+import java.awt.BasicStroke;
+import java.awt.geom.Ellipse2D;
+import java.awt.geom.Path2D;
 import java.net.SocketTimeoutException;
 import java.util.Locale;
 import java.util.concurrent.ExecutionException;
@@ -16,13 +23,16 @@ import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JFrame;
 import javax.swing.JComponent;
+import javax.swing.Icon;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JPasswordField;
 import javax.swing.JProgressBar;
+import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.SwingWorker;
+import javax.swing.Timer;
 import javax.swing.WindowConstants;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
@@ -51,16 +61,16 @@ public class AuthFrame extends JFrame {
         }
     };
     private final JTextField loginEmail = UI.input("");
-    private final JPasswordField loginPassword = new JPasswordField();
+    private final JPasswordField loginPassword = UI.passwordInput();
     private final JTextField resetPasswordEmail = UI.input("");
     private final JTextField resetPasswordCode = UI.input("");
-    private final JPasswordField resetPasswordNew = new JPasswordField();
-    private final JPasswordField resetPasswordConfirm = new JPasswordField();
+    private final JPasswordField resetPasswordNew = UI.passwordInput();
+    private final JPasswordField resetPasswordConfirm = UI.passwordInput();
     private final JTextField verificationCode = UI.input("");
     private final JTextField registerName = UI.input("");
     private final JTextField registerEmail = UI.input("");
-    private final JPasswordField registerPassword = new JPasswordField();
-    private final JPasswordField confirmPassword = new JPasswordField();
+    private final JPasswordField registerPassword = UI.passwordInput();
+    private final JPasswordField confirmPassword = UI.passwordInput();
     private final JLabel passwordStrengthLabel = new JLabel(
         "Kekuatan kata sandi: Belum diisi");
     private final JProgressBar passwordStrengthBar = new JProgressBar(0, 5);
@@ -82,6 +92,9 @@ public class AuthFrame extends JFrame {
     private String pendingVerificationEmail;
     private JPanel resetPasswordFields;
     private JPanel passwordResetForm;
+    private Timer resendCooldownTimer;
+    private int resendSecondsRemaining;
+    private boolean busy;
 
     /** Panel dasar yang bisa di-scroll bila isi lebih tinggi dari jendela, tetap rata tengah bila muat. */
     private static class ScrollRoot extends JPanel implements javax.swing.Scrollable {
@@ -151,6 +164,7 @@ public class AuthFrame extends JFrame {
         registerName.putClientProperty("JTextField.placeholderText", "Nama pemilik atau usaha");
         registerEmail.setPreferredSize(new Dimension(320, 42));
         registerPassword.setPreferredSize(new Dimension(320, 42));
+        confirmPassword.setPreferredSize(new Dimension(320, 42));
         cardPanel.setOpaque(false);
         cardPanel.add(loginPanel(), "login");
         cardPanel.add(passwordResetPanel(), "password-reset");
@@ -231,7 +245,7 @@ public class AuthFrame extends JFrame {
         addFormItem(form, label("Email"), 8);
         addFormItem(form, loginEmail, 8);
         addFormItem(form, label("Kata sandi"), 8);
-        addFormItem(form, loginPassword, 8);
+        addFormItem(form, passwordFieldWithVisibility(loginPassword), 8);
         JPanel actions = new JPanel(new GridLayout(2, 1, 0, 8));
         actions.setOpaque(false);
         actions.add(loginButton);
@@ -275,11 +289,28 @@ public class AuthFrame extends JFrame {
         JPanel form = verticalForm();
         resetPasswordMessage.setForeground(UI.TEXT_MUTED);
         addFormItem(form, label("Atur ulang kata sandi"), 8);
-        addFormItem(form, wrappedLabel("Masukkan email akun untuk menerima kode 6 angka "
-            + "dan mengatur kata sandi baru."), 8);
+        JTextArea description = new JTextArea("Masukkan email akun untuk menerima kode 6 angka "
+            + "dan mengatur kata sandi baru.");
+        description.setLineWrap(true);
+        description.setWrapStyleWord(true);
+        description.setEditable(false);
+        description.setFocusable(false);
+        description.setOpaque(false);
+        description.setForeground(UI.TEXT_LIGHT);
+        description.setFont(new Font(UI.FONT, Font.PLAIN, 14));
+        description.setPreferredSize(new Dimension(340, 40));
+        addFormItem(form, description, 8);
         addFormItem(form, label("Email"), 8);
         addFormItem(form, resetPasswordEmail, 8);
-        addFormItem(form, sendPasswordResetButton, 8);
+        JPanel resetActions = new JPanel(new GridLayout(1, 2, 8, 0));
+        resetActions.setOpaque(false);
+        resetActions.setAlignmentX(Component.LEFT_ALIGNMENT);
+        resetActions.setMaximumSize(new Dimension(Integer.MAX_VALUE,
+            Math.max(sendPasswordResetButton.getPreferredSize().height,
+                cancelPasswordResetButton.getPreferredSize().height)));
+        resetActions.add(sendPasswordResetButton);
+        resetActions.add(cancelPasswordResetButton);
+        addFormItem(form, resetActions, 8);
         resetPasswordFields = verticalForm();
         addFormItem(resetPasswordFields, label("Kode 6 angka dari email"), 6);
         addFormItem(resetPasswordFields, resetPasswordCode, 6);
@@ -291,7 +322,6 @@ public class AuthFrame extends JFrame {
         addFormItem(resetPasswordFields, completePasswordResetButton, 6);
         passwordResetForm = form;
         addFormItem(form, resetPasswordMessage, 8);
-        addFormItem(form, cancelPasswordResetButton, 8);
         panel.add(form, BorderLayout.CENTER);
         return panel;
     }
@@ -307,13 +337,109 @@ public class AuthFrame extends JFrame {
         addFormItem(form, registerEmail, 6);
         addFormItem(form, wrappedLabel("Kata sandi (8+ karakter, huruf besar-kecil, angka, simbol)"),
             6);
-        addFormItem(form, registerPassword, 6);
+        addFormItem(form, passwordFieldWithVisibility(registerPassword), 6);
         addFormItem(form, passwordStrengthPanel(), 6);
         addFormItem(form, label("Ulangi kata sandi"), 6);
-        addFormItem(form, confirmPassword, 6);
-        addFormItem(form, registerButton, 6);
+        addFormItem(form, passwordFieldWithVisibility(confirmPassword), 6);
+        JPanel registerAction = new JPanel(new BorderLayout());
+        registerAction.setOpaque(false);
+        registerAction.setAlignmentX(Component.LEFT_ALIGNMENT);
+        registerAction.setMaximumSize(
+            new Dimension(Integer.MAX_VALUE, registerButton.getPreferredSize().height));
+        registerAction.add(registerButton, BorderLayout.CENTER);
+        addFormItem(form, registerAction, 6);
         panel.add(form, BorderLayout.CENTER);
         return panel;
+    }
+
+    private JPanel passwordFieldWithVisibility(JPasswordField passwordField) {
+        PasswordEyeIcon eyeIcon = new PasswordEyeIcon();
+        JButton toggle = new JButton(eyeIcon);
+        toggle.setPreferredSize(new Dimension(36, 36));
+        toggle.setBorderPainted(false);
+        toggle.setContentAreaFilled(false);
+        toggle.setFocusPainted(false);
+        toggle.setOpaque(false);
+        toggle.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
+        toggle.setToolTipText("Tampilkan kata sandi");
+        toggle.getAccessibleContext().setAccessibleName("Tampilkan kata sandi");
+
+        Dimension fieldSize = passwordField.getPreferredSize();
+        Insets margin = passwordField.getMargin();
+        passwordField.setMargin(new Insets(margin.top, margin.left, margin.bottom,
+            margin.right + toggle.getPreferredSize().width + 4));
+        JPanel input = new JPanel(null) {
+            @Override
+            public void doLayout() {
+                passwordField.setBounds(0, 0, getWidth(), getHeight());
+                Dimension buttonSize = toggle.getPreferredSize();
+                toggle.setBounds(getWidth() - buttonSize.width - 3,
+                    (getHeight() - buttonSize.height) / 2,
+                    buttonSize.width, buttonSize.height);
+            }
+        };
+        input.setOpaque(false);
+        input.setAlignmentX(Component.LEFT_ALIGNMENT);
+        input.add(passwordField);
+        input.add(toggle);
+        input.setComponentZOrder(toggle, 0);
+
+        char echoCharacter = passwordField.getEchoChar();
+        boolean[] visible = {false};
+        toggle.addActionListener(event -> {
+            visible[0] = !visible[0];
+            passwordField.setEchoChar(visible[0] ? (char) 0 : echoCharacter);
+            eyeIcon.setPasswordVisible(visible[0]);
+            String accessibleName = visible[0]
+                ? "Sembunyikan kata sandi" : "Tampilkan kata sandi";
+            toggle.setToolTipText(accessibleName);
+            toggle.getAccessibleContext().setAccessibleName(accessibleName);
+            toggle.repaint();
+        });
+
+        input.setMaximumSize(new Dimension(Integer.MAX_VALUE, fieldSize.height));
+        input.setPreferredSize(fieldSize);
+        return input;
+    }
+
+    private static final class PasswordEyeIcon implements Icon {
+        private boolean passwordVisible;
+
+        @Override
+        public int getIconWidth() {
+            return 18;
+        }
+
+        @Override
+        public int getIconHeight() {
+            return 18;
+        }
+
+        void setPasswordVisible(boolean visible) {
+            passwordVisible = visible;
+        }
+
+        @Override
+        public void paintIcon(Component component, Graphics graphics, int x, int y) {
+            Graphics2D g2 = (Graphics2D) graphics.create();
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
+                RenderingHints.VALUE_ANTIALIAS_ON);
+            g2.setColor(UI.TEXT_MUTED);
+            g2.setStroke(new BasicStroke(1.5f, BasicStroke.CAP_ROUND,
+                BasicStroke.JOIN_ROUND));
+
+            Path2D eye = new Path2D.Double();
+            eye.moveTo(x + 1, y + 9);
+            eye.quadTo(x + 9, y + 1, x + 17, y + 9);
+            eye.quadTo(x + 9, y + 17, x + 1, y + 9);
+            g2.draw(eye);
+            if (passwordVisible) {
+                g2.drawLine(x + 3, y + 15, x + 15, y + 3);
+            } else {
+                g2.fill(new Ellipse2D.Double(x + 7, y + 7, 4, 4));
+            }
+            g2.dispose();
+        }
     }
 
     private JPanel verticalForm() {
@@ -499,7 +625,9 @@ public class AuthFrame extends JFrame {
                 try {
                     get();
                     if (resetPasswordFields.getParent() == null) {
-                        passwordResetForm.add(resetPasswordFields, 5);
+                        int messageIndex = passwordResetForm.getComponentZOrder(
+                            resetPasswordMessage);
+                        passwordResetForm.add(resetPasswordFields, messageIndex);
                     }
                     resetPasswordMessage.setText("<html><div style='text-align:center'>"
                         + "Jika alamat email terdaftar, periksa kotak masuk dan folder spam "
@@ -597,7 +725,7 @@ public class AuthFrame extends JFrame {
     }
 
     private void resendVerification() {
-        if (pendingVerificationEmail == null) return;
+        if (pendingVerificationEmail == null || resendSecondsRemaining > 0) return;
         setBusy(true);
         new SwingWorker<Void, Void>() {
             @Override
@@ -611,6 +739,7 @@ public class AuthFrame extends JFrame {
                 setBusy(false);
                 try {
                     get();
+                    startResendCooldown();
                     JOptionPane.showMessageDialog(AuthFrame.this,
                         "Permintaan kode verifikasi telah diproses. Periksa kotak masuk dan "
                             + "folder spam. Jika belum diterima, coba lagi beberapa saat.");
@@ -627,6 +756,7 @@ public class AuthFrame extends JFrame {
     private void showVerification(String email) {
         pendingVerificationEmail = email;
         verificationCode.setText("");
+        startResendCooldown();
         verificationMessage.setText("<html><div style='text-align:center'>"
             + "Periksa kotak masuk dan folder spam untuk kode verifikasi ke <b>" + email
             + "</b>. Jika belum diterima, pilih Kirim ulang email.</div></html>");
@@ -635,8 +765,41 @@ public class AuthFrame extends JFrame {
     }
 
     private void showLogin() {
+        stopResendCooldown();
         showCard("login");
         tabs.setVisible(true);
+    }
+
+    private void startResendCooldown() {
+        if (resendCooldownTimer != null) {
+            resendCooldownTimer.stop();
+        }
+        resendSecondsRemaining = 60;
+        updateResendButton();
+        resendCooldownTimer = new Timer(1000, event -> {
+            resendSecondsRemaining--;
+            updateResendButton();
+            if (resendSecondsRemaining <= 0) {
+                resendCooldownTimer.stop();
+            }
+        });
+        resendCooldownTimer.start();
+    }
+
+    private void stopResendCooldown() {
+        if (resendCooldownTimer != null) {
+            resendCooldownTimer.stop();
+            resendCooldownTimer = null;
+        }
+        resendSecondsRemaining = 0;
+        updateResendButton();
+    }
+
+    private void updateResendButton() {
+        resendVerificationButton.setText(resendSecondsRemaining > 0
+            ? "Kirim ulang email (" + resendSecondsRemaining + " detik)"
+            : "Kirim ulang email");
+        resendVerificationButton.setEnabled(!busy && resendSecondsRemaining == 0);
     }
 
     private void showPasswordReset() {
@@ -755,6 +918,7 @@ public class AuthFrame extends JFrame {
     }
 
     private void setBusy(boolean busy) {
+        this.busy = busy;
         loginButton.setEnabled(!busy);
         registerButton.setEnabled(!busy);
         forgotPasswordButton.setEnabled(!busy);
@@ -762,7 +926,7 @@ public class AuthFrame extends JFrame {
         completePasswordResetButton.setEnabled(!busy);
         cancelPasswordResetButton.setEnabled(!busy);
         verifySignupButton.setEnabled(!busy);
-        resendVerificationButton.setEnabled(!busy);
+        updateResendButton();
         returnToLoginButton.setEnabled(!busy);
         showLoginButton.setEnabled(!busy);
         showRegisterButton.setEnabled(!busy);

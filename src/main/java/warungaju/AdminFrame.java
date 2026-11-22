@@ -2,6 +2,8 @@ package warungaju;
 
 import java.awt.BorderLayout;
 import java.awt.Component;
+import java.awt.Dimension;
+import java.awt.FontMetrics;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.GridLayout;
@@ -22,6 +24,8 @@ import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JPasswordField;
+import javax.swing.JScrollPane;
+import javax.swing.RowFilter;
 import javax.swing.RowSorter;
 import javax.swing.SortOrder;
 import javax.swing.JTable;
@@ -29,6 +33,7 @@ import javax.swing.SwingWorker;
 import javax.swing.WindowConstants;
 import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.DefaultTableModel;
+import javax.swing.table.TableColumn;
 import javax.swing.table.TableRowSorter;
 
 public class AdminFrame extends JFrame {
@@ -61,9 +66,15 @@ public class AdminFrame extends JFrame {
         "Nama (A-Z)", "Nama (Z-A)", "Dibuat (terbaru)", "Dibuat (terlama)",
         "Terakhir aktif (terbaru)", "Terakhir aktif (terlama)"
     });
+    private final JComboBox<Integer> rowsPerPage = new JComboBox<>(
+        new Integer[]{10, 25, 50, 100});
+    private final JButton previousPageButton = UI.secondaryButton("Sebelumnya");
+    private final JButton nextPageButton = UI.secondaryButton("Berikutnya");
+    private final JLabel pageInfo = new JLabel();
     private JTable table;
     private TableRowSorter<DefaultTableModel> sorter;
     private boolean actionsEnabled = true;
+    private int currentPage;
 
     public AdminFrame(SupabaseClient client, AuthSession session, AppUser user) {
         this.client = client;
@@ -79,7 +90,7 @@ public class AdminFrame extends JFrame {
         root.setBorder(BorderFactory.createEmptyBorder(28, 30, 30, 30));
         root.setBackground(UI.BG_DARK);
 
-        JPanel header = new JPanel(new BorderLayout());
+        JPanel header = new JPanel(new BorderLayout(0, 12));
         header.setOpaque(false);
         JLabel title = UI.htmlLabel("<html><h1 style='color:#DFFF00'>Panel Super Admin</h1>"
             + "<font color='#C8D0FF'>Semua akun terdaftar di Warung Aju</font></html>");
@@ -88,23 +99,30 @@ public class AdminFrame extends JFrame {
         brand.setOpaque(false);
         brand.add(new JLabel(UI.markIcon(56)));
         brand.add(title);
-        header.add(brand, BorderLayout.WEST);
+        JPanel identity = new JPanel(new BorderLayout(16, 0));
+        identity.setOpaque(false);
+        identity.add(brand, BorderLayout.WEST);
+        JLabel emailLabel = new JLabel(user.email);
+        emailLabel.setForeground(UI.TEXT_MUTED);
+        emailLabel.setFont(new Font(UI.FONT, Font.PLAIN, 13));
+        identity.add(emailLabel, BorderLayout.EAST);
+        header.add(identity, BorderLayout.NORTH);
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
         actions.setOpaque(false);
-        actions.add(new JLabel(user.email));
         JButton logout = UI.secondaryButton("Keluar");
         actions.add(changePasswordButton);
         actions.add(toggleButton);
         actions.add(deleteButton);
         actions.add(refreshButton);
         actions.add(logout);
-        header.add(actions, BorderLayout.EAST);
+        header.add(actions, BorderLayout.SOUTH);
         root.add(header, BorderLayout.NORTH);
 
         table = new JTable(model);
         table.setSelectionMode(javax.swing.ListSelectionModel.SINGLE_SELECTION);
         table.getSelectionModel().addListSelectionListener(event -> updateSelectionActions());
         UI.styleTable(table);
+        table.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
         sorter = createTableSorter(model);
         table.setRowSorter(sorter);
         table.getColumnModel().getColumn(INTERNAL_ID_COLUMN).setMinWidth(0);
@@ -129,13 +147,32 @@ public class AdminFrame extends JFrame {
         timeZoneLabel.setForeground(UI.TEXT_MUTED);
         filterBar.add(timeZoneLabel);
         tablePanel.add(filterBar, BorderLayout.NORTH);
-        tablePanel.add(UI.scrollPane(table), BorderLayout.CENTER);
+        JScrollPane tableScrollPane = UI.scrollPane(table);
+        tableScrollPane.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_AS_NEEDED);
+        tableScrollPane.setVerticalScrollBarPolicy(JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED);
+        tablePanel.add(tableScrollPane, BorderLayout.CENTER);
+        tablePanel.add(paginationBar(), BorderLayout.SOUTH);
         root.add(tablePanel, BorderLayout.CENTER);
         setContentPane(root);
 
         refreshButton.addActionListener(event -> loadUsers());
-        sortOptions.addActionListener(event ->
-            applySortChoice(sorter, sortOptions.getSelectedIndex()));
+        sortOptions.addActionListener(event -> {
+            currentPage = 0;
+            applySortChoice(sorter, sortOptions.getSelectedIndex());
+            updatePagination();
+        });
+        rowsPerPage.addActionListener(event -> {
+            currentPage = 0;
+            updatePagination();
+        });
+        previousPageButton.addActionListener(event -> {
+            currentPage--;
+            updatePagination();
+        });
+        nextPageButton.addActionListener(event -> {
+            currentPage++;
+            updatePagination();
+        });
         applySortChoice(sorter, 0);
         changePasswordButton.addActionListener(event -> changePassword());
         toggleButton.addActionListener(event -> toggleActive());
@@ -144,10 +181,37 @@ public class AdminFrame extends JFrame {
         loadUsers();
     }
 
+    private JPanel paginationBar() {
+        JPanel bar = new JPanel(new BorderLayout());
+        bar.setOpaque(false);
+
+        JPanel pageSizePanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        pageSizePanel.setOpaque(false);
+        JLabel pageSizeLabel = new JLabel("Baris per halaman:");
+        pageSizeLabel.setForeground(UI.TEXT_MUTED);
+        rowsPerPage.setPreferredSize(new Dimension(82, 40));
+        pageSizePanel.add(pageSizeLabel);
+        pageSizePanel.add(rowsPerPage);
+        pageInfo.setForeground(UI.TEXT_MUTED);
+        pageSizePanel.add(pageInfo);
+        bar.add(pageSizePanel, BorderLayout.WEST);
+
+        JPanel navigation = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        navigation.setOpaque(false);
+        navigation.add(previousPageButton);
+        navigation.add(nextPageButton);
+        bar.add(navigation, BorderLayout.EAST);
+        return bar;
+    }
+
     private void loadUsers() {
         setActionsEnabled(false);
+        sorter.setRowFilter(null);
+        currentPage = 0;
         model.setRowCount(0);
         model.addRow(new Object[]{"", "Memuat data pengguna...", "", "", "", "", "", "", null});
+        resizeColumnsToContent();
+        updatePagination();
         new SwingWorker<List<AppUser>, Void>() {
             @Override
             protected List<AppUser> doInBackground() throws Exception {
@@ -158,6 +222,7 @@ public class AdminFrame extends JFrame {
             protected void done() {
                 try {
                     List<AppUser> users = get();
+                    sorter.setRowFilter(null);
                     model.setRowCount(0);
                     int number = 1;
                     for (AppUser user : users) {
@@ -170,6 +235,8 @@ public class AdminFrame extends JFrame {
                         model.addRow(new Object[]{"", "Belum ada pengguna.", "", "", "", "",
                             "", "", null});
                     }
+                    resizeColumnsToContent();
+                    updatePagination();
                 } catch (InterruptedException ex) {
                     Thread.currentThread().interrupt();
                     showError(ex);
@@ -192,7 +259,78 @@ public class AdminFrame extends JFrame {
         actionsEnabled = enabled;
         refreshButton.setEnabled(enabled);
         changePasswordButton.setEnabled(enabled);
+        rowsPerPage.setEnabled(enabled);
+        updatePaginationControls();
         updateSelectionActions();
+    }
+
+    private int pageSize() {
+        return (Integer) rowsPerPage.getSelectedItem();
+    }
+
+    private void updatePagination() {
+        int pageSize = pageSize();
+        int totalRows = model.getRowCount();
+        int pageCount = Math.max(1, (totalRows + pageSize - 1) / pageSize);
+        currentPage = Math.max(0, Math.min(currentPage, pageCount - 1));
+
+        sorter.setRowFilter(null);
+        sorter.sort();
+        int firstSortedRow = currentPage * pageSize;
+        int lastSortedRow = Math.min(firstSortedRow + pageSize, totalRows);
+        boolean[] visibleRows = new boolean[totalRows];
+        for (int viewRow = firstSortedRow; viewRow < lastSortedRow; viewRow++) {
+            visibleRows[sorter.convertRowIndexToModel(viewRow)] = true;
+        }
+        sorter.setRowFilter(new RowFilter<DefaultTableModel, Integer>() {
+            @Override
+            public boolean include(Entry<? extends DefaultTableModel, ? extends Integer> entry) {
+                int modelRow = entry.getIdentifier();
+                return modelRow >= 0 && modelRow < visibleRows.length && visibleRows[modelRow];
+            }
+        });
+
+        if (totalRows == 0) {
+            pageInfo.setText("Belum ada akun");
+        } else {
+            pageInfo.setText("Halaman " + (currentPage + 1) + " dari " + pageCount
+                + " · " + (firstSortedRow + 1) + "–" + lastSortedRow
+                + " dari " + totalRows + " akun");
+        }
+        updatePaginationControls();
+        table.repaint();
+    }
+
+    private void updatePaginationControls() {
+        int pageCount = Math.max(1, (model.getRowCount() + pageSize() - 1) / pageSize());
+        previousPageButton.setEnabled(actionsEnabled && currentPage > 0);
+        nextPageButton.setEnabled(actionsEnabled && currentPage + 1 < pageCount);
+    }
+
+    private void resizeColumnsToContent() {
+        FontMetrics cellMetrics = table.getFontMetrics(table.getFont());
+        FontMetrics headerMetrics = table.getTableHeader()
+            .getFontMetrics(table.getTableHeader().getFont());
+        for (int viewColumn = 0; viewColumn < table.getColumnCount(); viewColumn++) {
+            TableColumn column = table.getColumnModel().getColumn(viewColumn);
+            int modelColumn = column.getModelIndex();
+            String header = String.valueOf(column.getHeaderValue());
+            int width = headerMetrics.stringWidth(header) + 32;
+            for (int row = 0; row < model.getRowCount(); row++) {
+                Object value = model.getValueAt(row, modelColumn);
+                String text;
+                if (modelColumn == NUMBER_COLUMN) {
+                    text = Integer.toString(row + 1);
+                } else if (value instanceof Instant) {
+                    text = WIB_FORMAT.format((Instant) value);
+                } else {
+                    text = value == null ? "" : String.valueOf(value);
+                }
+                width = Math.max(width, cellMetrics.stringWidth(text) + 32);
+            }
+            column.setPreferredWidth(width);
+            column.setWidth(width);
+        }
     }
 
     private void updateSelectionActions() {
@@ -288,12 +426,12 @@ public class AdminFrame extends JFrame {
         return instant == null ? "" : WIB_FORMAT.format(instant);
     }
 
-    private static class RowNumberRenderer extends DefaultTableCellRenderer {
+    private class RowNumberRenderer extends DefaultTableCellRenderer {
         @Override
         public Component getTableCellRendererComponent(JTable source, Object value,
                 boolean selected, boolean focused, int row, int column) {
             super.getTableCellRendererComponent(source, value, selected, focused, row, column);
-            setText(Integer.toString(row + 1));
+            setText(Integer.toString(currentPage * pageSize() + row + 1));
             setHorizontalAlignment(CENTER);
             if (!selected) {
                 setBackground(row % 2 == 0 ? UI.GLASS_LIGHT : UI.ROW_ALT);
@@ -445,7 +583,11 @@ public class AdminFrame extends JFrame {
     }
 
     private void showError(Throwable error) {
+        sorter.setRowFilter(null);
         model.setRowCount(0);
+        currentPage = 0;
+        resizeColumnsToContent();
+        updatePagination();
         JOptionPane.showMessageDialog(this,
             error == null || error.getMessage() == null
                 ? "Gagal memuat pengguna." : error.getMessage(),

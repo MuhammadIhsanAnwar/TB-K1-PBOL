@@ -728,6 +728,17 @@ class UI {
         return field;
     }
 
+    static JPasswordField passwordInput() {
+        JPasswordField field = new JPasswordField();
+        field.setPreferredSize(new Dimension(180, 42));
+        field.setMargin(new Insets(8, 12, 8, 12));
+        field.setBackground(INPUT_BG);
+        field.setForeground(TEXT_LIGHT);
+        field.setCaretColor(ACCENT);
+        field.setFont(new Font(FONT, Font.PLAIN, 14));
+        return field;
+    }
+
     // ---------- Tabel ----------
 
     static void styleTable(JTable table) {

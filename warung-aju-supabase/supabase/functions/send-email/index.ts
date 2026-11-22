@@ -1,0 +1,232 @@
+
+import { Webhook } from "https://esm.sh/standardwebhooks@1.0.0";
+
+const BREVO_API_URL = "https://api.brevo.com/v3/smtp/email";
+
+function escapeHtml(value: string): string {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#039;");
+}
+
+function createEmailTemplate(
+  token: string,
+  email: string,
+  action: "signup" | "recovery",
+): { subject: string; htmlContent: string } {
+  const isSignup = action === "signup";
+
+  const subject = isSignup
+    ? "Verifikasi Email Akun Warung Aju"
+    : "Pemulihan Password Warung Aju";
+
+  const heading = isSignup
+    ? "Verifikasi Email Anda"
+    : "Pemulihan Password";
+
+  const description = isSignup
+    ? "Gunakan kode OTP berikut untuk memverifikasi alamat email dan menyelesaikan pendaftaran akun Warung Aju."
+    : "Kami menerima permintaan untuk mengatur ulang password akun Warung Aju. Gunakan kode OTP berikut untuk melanjutkan proses pemulihan.";
+
+  const safeEmail = escapeHtml(email);
+
+  const htmlContent = `
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>${subject}</title>
+</head>
+<body style="margin:0;padding:0;background-color:#f5f1e8;font-family:Arial,Helvetica,sans-serif;color:#3e302b;">
+  <table width="100%" cellpadding="0" cellspacing="0" role="presentation"
+    style="background-color:#f5f1e8;padding:40px 16px;">
+    <tr>
+      <td align="center">
+        <table width="100%" cellpadding="0" cellspacing="0" role="presentation"
+          style="max-width:520px;background-color:#ffffff;border-radius:12px;overflow:hidden;">
+
+          <tr>
+            <td style="background-color:#5d4037;padding:30px 24px;text-align:center;">
+              <h1 style="margin:0;color:#ffffff;font-size:27px;">
+                Warung Aju
+              </h1>
+              <p style="margin:8px 0 0;color:#e8d9ca;font-size:13px;">
+                Sistem Informasi Warung Aju
+              </p>
+            </td>
+          </tr>
+
+          <tr>
+            <td style="padding:35px 30px 20px;">
+              <h2 style="margin:0 0 16px;color:#5d4037;font-size:22px;">
+                ${heading}
+              </h2>
+
+              <p style="font-size:14px;line-height:1.8;color:#655b56;">
+                Halo,
+              </p>
+
+              <p style="font-size:14px;line-height:1.8;color:#655b56;">
+                ${description}
+              </p>
+
+              <p style="font-size:13px;color:#82766f;margin-bottom:8px;">
+                Alamat email:
+                <strong>${safeEmail}</strong>
+              </p>
+
+              <div style="background-color:#f5f1e8;border:1px solid #e5d8cb;border-radius:10px;padding:22px;text-align:center;margin:25px 0;">
+                <p style="margin:0 0 10px;font-size:12px;color:#82766f;letter-spacing:1px;">
+                  KODE VERIFIKASI OTP
+                </p>
+                <div style="font-size:34px;font-weight:bold;letter-spacing:9px;color:#5d4037;">
+                  ${escapeHtml(token)}
+                </div>
+              </div>
+
+              <p style="font-size:13px;line-height:1.8;color:#655b56;">
+                Masukkan kode tersebut pada aplikasi Warung Aju.
+                Kode ini hanya berlaku dalam waktu terbatas.
+              </p>
+
+              <p style="font-size:13px;line-height:1.8;color:#655b56;">
+                Jika Anda tidak merasa melakukan permintaan ini,
+                abaikan email ini dan jangan berikan kode OTP kepada siapa pun.
+              </p>
+            </td>
+          </tr>
+
+          <tr>
+            <td style="padding:20px 30px;background-color:#faf8f4;border-top:1px solid #eee5dc;text-align:center;">
+              <p style="margin:0;font-size:12px;color:#82766f;">
+                Email ini dikirim secara otomatis oleh Warung Aju.
+              </p>
+              <p style="margin:8px 0 0;font-size:12px;color:#a3978e;">
+                &copy; ${new Date().getFullYear()} Warung Aju.
+                All rights reserved.
+              </p>
+            </td>
+          </tr>
+
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+
+  return { subject, htmlContent };
+}
+
+Deno.serve(async (req: Request) => {
+  if (req.method !== "POST") {
+    return new Response("Method not allowed", { status: 405 });
+  }
+
+  try {
+    const brevoApiKey = Deno.env.get("BREVO_API_KEY");
+    const fromEmail = Deno.env.get("FROM_EMAIL");
+    const fromName = Deno.env.get("FROM_NAME");
+    const hookSecret = Deno.env.get("SEND_EMAIL_HOOK_SECRET");
+
+    if (!brevoApiKey || !fromEmail || !fromName || !hookSecret) {
+      console.error("Required environment configuration is missing.");
+
+      return new Response("Server configuration error", {
+        status: 500,
+      });
+    }
+
+    // Verify the Supabase Auth webhook signature.
+    const secret = hookSecret.replace(/^v1,whsec_/, "");
+    const webhook = new Webhook(secret);
+
+    const payload = await req.text();
+
+    const headers = Object.fromEntries(req.headers.entries());
+
+    const verifiedPayload = webhook.verify(payload, headers) as {
+      user?: {
+        email?: string;
+      };
+      email_data?: {
+        token?: string;
+        email_action_type?: string;
+      };
+    };
+
+    const email = verifiedPayload.user?.email;
+    const token = verifiedPayload.email_data?.token;
+    const action = verifiedPayload.email_data?.email_action_type;
+
+    if (!email || !token) {
+      return new Response("Invalid email payload", {
+        status: 400,
+      });
+    }
+
+    if (action !== "signup" && action !== "recovery") {
+      console.error("Unsupported email action:", action);
+
+      return new Response("Unsupported email action", {
+        status: 400,
+      });
+    }
+
+    const { subject, htmlContent } = createEmailTemplate(
+      token,
+      email,
+      action,
+    );
+
+    // Send the email using Brevo Transactional Email API.
+    const brevoResponse = await fetch(BREVO_API_URL, {
+      method: "POST",
+      headers: {
+        "accept": "application/json",
+        "content-type": "application/json",
+        "api-key": brevoApiKey,
+      },
+      body: JSON.stringify({
+        sender: {
+          name: fromName,
+          email: fromEmail,
+        },
+        to: [
+          {
+            email,
+          },
+        ],
+        subject,
+        htmlContent,
+      }),
+    });
+
+    if (!brevoResponse.ok) {
+      console.error(
+        "Brevo API returned HTTP status:",
+        brevoResponse.status,
+      );
+
+      return new Response("Email delivery failed", {
+        status: 502,
+      });
+    }
+
+    return new Response(null, { status: 200 });
+
+  } catch (error) {
+    console.error(
+      "Send email hook failed:",
+      error instanceof Error ? error.message : "Unknown error",
+    );
+
+    return new Response("Webhook processing failed", {
+      status: 400,
+    });
+  }
+});
