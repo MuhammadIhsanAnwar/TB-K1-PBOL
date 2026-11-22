@@ -7,6 +7,7 @@ warungaju\WelcomePanel$2.class
 warungaju\TransaksiPanel.class
 warungaju\AuthFrame$4.class
 warungaju\AccountDialog$Task.class
+warungaju\UI$EyeIcon.class
 warungaju\UI$2.class
 warungaju\SimulasiBisnis.class
 warungaju\AnimatedCardPanel.class
@@ -26,6 +27,7 @@ warungaju\UI$RoundedScrollPane.class
 warungaju\PrediksiArusKas$Month.class
 warungaju\UI.class
 warungaju\AuthFrame$10.class
+warungaju\SampleSalesWorkbook$Product.class
 warungaju\AuthFrame$7.class
 warungaju\AuthFrame$13.class
 warungaju\LaporanArusKas.class
@@ -50,6 +52,7 @@ warungaju\UI$SolidButton$1.class
 warungaju\WorkspaceData.class
 warungaju\SimulasiPanel.class
 warungaju\SupabaseJdbcServer$AuthenticatedWork.class
+warungaju\AccountDialog$2.class
 warungaju\WorkspaceData$CashFlowSettings.class
 warungaju\AuthSession.class
 warungaju\LaporanNeraca.class
@@ -68,7 +71,10 @@ warungaju\AccountDialog.class
 warungaju\ArusKasPanel.class
 warungaju\ProdukPanel$2.class
 warungaju\AdminFrame$4.class
+warungaju\AuthFrame$15.class
 warungaju\AuthFrame$6.class
+warungaju\UI$7.class
+warungaju\SampleSalesWorkbook.class
 warungaju\MainFrame.class
 warungaju\UI$OutlineButton.class
 warungaju\SupabaseJdbcServer$1.class

@@ -32,7 +32,10 @@ if exist "target\installer\Warung Aju-1.0.0.exe" (
     exit /b 1
 )
 
-call mvn -q clean package
+REM Pengujian dijalankan terpisah dengan `mvn test` sebelum skrip ini.
+REM Lewati test di sini agar proses installer tidak lama dan tidak menampilkan
+REM log simulasi error yang memang diuji oleh test.
+call mvn -q clean package -DskipTests
 if errorlevel 1 (
     echo Gagal membuat JAR aplikasi.
     exit /b 1
