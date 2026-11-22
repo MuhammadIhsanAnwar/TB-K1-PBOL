@@ -24,7 +24,8 @@ public class WorkspaceData {
             if (item != null && item.date != null) {
                 try {
                     result.add(new Transaksi(LocalDate.parse(item.date), item.type,
-                        item.category, item.amount, item.hpp, item.description, item.product));
+                        item.category, item.amount, item.hpp, item.description, item.product,
+                        item.quantity));
                 } catch (ValidasiException | java.time.format.DateTimeParseException ex) {
                     // Baris rusak dari cloud dilewati supaya satu data lama tidak
                     // menggagalkan seluruh workspace. Data tetap utuh di Supabase.
@@ -60,6 +61,8 @@ public class WorkspaceData {
         public double hpp;
         public String description;
         public String product;
+        /** 0 dipakai untuk transaksi lama/non-penjualan. */
+        public int quantity;
 
         public TransactionData() {
         }
@@ -72,6 +75,7 @@ public class WorkspaceData {
             hpp = transaksi.getHpp();
             description = transaksi.getKeterangan();
             product = transaksi.getProduk();
+            quantity = transaksi.getJumlahProduk();
         }
     }
 

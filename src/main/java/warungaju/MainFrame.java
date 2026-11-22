@@ -77,7 +77,7 @@ public class MainFrame extends JFrame {
         content.addPage("Laporan Keuangan", new LaporanPanel(this));
 
         root.add(content, BorderLayout.CENTER);
-        pageContainer.add(new WelcomePanel(this, this::switchTheme), "Welcome");
+        pageContainer.add(new WelcomePanel(this), "Welcome");
         pageContainer.add(root, "Application");
         setContentPane(pageContainer);
         if (welcomeVisible) {
@@ -121,7 +121,6 @@ public class MainFrame extends JFrame {
             SwingUtilities.updateComponentTreeUI(this);
         }).setVisible(true));
         account.add(accountName);
-        account.add(UI.themeToggle(this::switchTheme));
         account.add(accountButton);
         account.add(logout);
         p.add(brand, BorderLayout.WEST);
@@ -250,9 +249,4 @@ public class MainFrame extends JFrame {
         new AuthFrame().setVisible(true);
     }
 
-    private void switchTheme() {
-        UI.toggleTheme();
-        build();
-        SwingUtilities.updateComponentTreeUI(this);
-    }
 }

@@ -229,7 +229,9 @@ public class SupabaseClient {
         requireSession(session);
         JsonObject body = new JsonObject();
         body.addProperty("p_nama", fullName.trim());
-        send("POST", "/rest/v1/rpc/update_own_profile", GSON.toJson(body), session);
+        // Menyimpan satu kolom seharusnya cepat; jangan biarkan dialog Akun terlihat menggantung.
+        send("POST", "/rest/v1/rpc/update_own_profile", GSON.toJson(body), session, null,
+            5000, 7000);
     }
 
     public void changePassword(AuthSession session, String newPassword) throws IOException {
@@ -237,6 +239,18 @@ public class SupabaseClient {
         JsonObject body = new JsonObject();
         body.addProperty("password", newPassword);
         send("PUT", "/auth/v1/user", GSON.toJson(body), session);
+    }
+
+    /** Confirms the existing password before a signed-in user changes it. */
+    public void verifyCurrentPassword(AuthSession session, String currentPassword) throws IOException {
+        requireSession(session);
+        if (session.email == null || session.email.trim().isEmpty()) {
+            throw new IOException("Email sesi tidak tersedia. Silakan masuk kembali.");
+        }
+        AuthSession verified = signIn(session.email, currentPassword);
+        if (!session.userId.equals(verified.userId)) {
+            throw new IOException("Kata sandi lama tidak sesuai.");
+        }
     }
 
     public void deleteOwnAccount(AuthSession session) throws IOException {
@@ -367,8 +381,8 @@ public class SupabaseClient {
             connection.setRequestProperty("Accept", "application/json");
             if (prefer != null) connection.setRequestProperty("Prefer", prefer);
             if (body != null) {
+                connection.setRequestProperty("Content-Type", "application/json");
                 connection.setDoOutput(true);
-                connection.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
                 byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
                 connection.setFixedLengthStreamingMode(bytes.length);
                 try (OutputStream output = connection.getOutputStream()) {
@@ -382,8 +396,10 @@ public class SupabaseClient {
             if (status < 200 || status >= 300) {
                 SupabaseApiException error = errorMessage(response, status);
                 LOGGER.log(Level.WARNING,
-                    "Supabase API {0} {1} returned HTTP {2}; code={3}; message={4}",
+                    "Supabase API {0} {1} returned HTTP {2}; contentType={3}; "
+                        + "jsonBodySent={4}; code={5}; message={6}",
                     new Object[]{method, endpointPath(path), status,
+                        body == null ? "-" : "application/json", body != null,
                         redactForLog(error.getErrorCode()), redactForLog(error.getErrorDetail())});
                 throw error;
             }

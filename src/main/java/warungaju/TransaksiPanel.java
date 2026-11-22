@@ -138,6 +138,7 @@ public class TransaksiPanel extends JPanel {
             "Konfirmasi hapus", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
         if (ok != JOptionPane.YES_OPTION) return;
 
+        kembalikanStokJikaPenjualanImpor(t);
         f.transaksi.remove(index);   // 1) data utama
         model.removeRow(index);      // 2) tampilan
         f.persistWorkspace(() ->     // 3) kirim ke Supabase
@@ -248,7 +249,9 @@ public class TransaksiPanel extends JPanel {
 
                 int ok = JOptionPane.showConfirmDialog(this, new JScrollPane(previewTable), "Preview data aktual (" + imported.size() + " baris)", JOptionPane.OK_CANCEL_OPTION);
                 if (ok == JOptionPane.OK_OPTION) {
+                    periksaKecukupanStok(imported);
                     for (Transaksi t : imported) {
+                        kurangiStokUntukPenjualanImpor(t);
                         f.transaksi.add(t);
                         row(t);
                     }
@@ -260,6 +263,44 @@ public class TransaksiPanel extends JPanel {
                 }
             } catch (IOException | RuntimeException ex) {
                 JOptionPane.showMessageDialog(this, "Impor gagal: " + ex.getMessage(), "Validasi Excel", JOptionPane.ERROR_MESSAGE);
+            }
+        }
+    }
+
+    /** Validasi seluruh file sebelum stok mana pun diubah. */
+    private void periksaKecukupanStok(java.util.List<Transaksi> imported) {
+        java.util.Map<String, Integer> quantities = new java.util.HashMap<>();
+        for (Transaksi transaction : imported) {
+            String key = transaction.getProduk().trim().toLowerCase(java.util.Locale.ROOT);
+            quantities.put(key, quantities.containsKey(key) ? quantities.get(key)
+                + transaction.getJumlahProduk() : transaction.getJumlahProduk());
+        }
+        for (Produk product : f.produk) {
+            Integer requested = quantities.get(product.getNama().trim().toLowerCase(java.util.Locale.ROOT));
+            if (requested != null && requested > product.getStok()) {
+                throw new ValidasiException("Stok " + product.getNama() + " tidak cukup untuk impor: "
+                    + "tersedia " + product.getStok() + ", diminta " + requested + ".");
+            }
+        }
+    }
+
+    private void kurangiStokUntukPenjualanImpor(Transaksi transaction) {
+        if (transaction.getJumlahProduk() <= 0) return;
+        for (Produk product : f.produk) {
+            if (product.getNama().equalsIgnoreCase(transaction.getProduk())) {
+                product.kurangiStok(transaction.getJumlahProduk());
+                return;
+            }
+        }
+        throw new ValidasiException("Produk " + transaction.getProduk() + " tidak ditemukan.");
+    }
+
+    private void kembalikanStokJikaPenjualanImpor(Transaksi transaction) {
+        if (transaction.getJumlahProduk() <= 0 || transaction.getProduk().isEmpty()) return;
+        for (Produk product : f.produk) {
+            if (product.getNama().equalsIgnoreCase(transaction.getProduk())) {
+                product.tambahStok(transaction.getJumlahProduk());
+                return;
             }
         }
     }

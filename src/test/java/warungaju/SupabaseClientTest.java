@@ -196,6 +196,18 @@ class SupabaseClientTest {
     }
 
     @Test
+    void signedInUserCanUpdateTheirOwnNameThroughProfileRpc() throws Exception {
+        client.updateOwnName(session(), "Warung Aju Baru");
+
+        Request request = requests.get(0);
+        assertEquals("POST", request.method);
+        assertEquals("/rest/v1/rpc/update_own_profile", request.path);
+        assertEquals("Bearer user-access-token", request.authorization);
+        assertEquals("Warung Aju Baru", JsonParser.parseString(request.body).getAsJsonObject()
+            .get("p_nama").getAsString());
+    }
+
+    @Test
     void passwordResetAndSignupVerificationUseSupabaseAuthEndpoints() throws Exception {
         client.sendPasswordReset("pemilik@example.id");
         client.resendSignupVerification("pemilik@example.id");
@@ -230,7 +242,7 @@ class SupabaseClientTest {
         assertEquals("pemilik@example.id", body.get("email").getAsString());
         assertEquals("StrongPassword123!", body.get("password").getAsString());
         assertEquals("Pemilik Usaha", body.getAsJsonObject("data").get("nama").getAsString());
-        assertEquals("application/json; charset=UTF-8", request.contentType);
+        assertEquals("application/json", request.contentType);
     }
 
     @Test

@@ -18,13 +18,20 @@ public class Transaksi {
     private final LocalDate tanggal;
     private final String jenis, kategori, keterangan, produk;
     private final double nominal, hpp;
+    /** Jumlah unit hanya tersedia untuk penjualan yang berasal dari impor Excel. */
+    private final int jumlahProduk;
 
     public Transaksi(LocalDate tanggal, String jenis, String kategori, double nominal, String keterangan) {
-        this(tanggal, jenis, kategori, nominal, 0, keterangan, "");
+        this(tanggal, jenis, kategori, nominal, 0, keterangan, "", 0);
     }
 
     public Transaksi(LocalDate tanggal, String jenis, String kategori, double nominal, double hpp,
                      String keterangan, String produk) {
+        this(tanggal, jenis, kategori, nominal, hpp, keterangan, produk, 0);
+    }
+
+    public Transaksi(LocalDate tanggal, String jenis, String kategori, double nominal, double hpp,
+                     String keterangan, String produk, int jumlahProduk) {
         this.tanggal = periksaTanggal(tanggal);
         this.jenis = periksaJenis(jenis);
         this.kategori = periksaTeks(kategori, "Kategori");
@@ -32,10 +39,14 @@ public class Transaksi {
         this.hpp = periksaHpp(hpp);
         this.keterangan = keterangan == null ? "" : keterangan.trim();
         this.produk = produk == null ? "" : produk.trim();
+        if (jumlahProduk < 0) {
+            throw new ValidasiException("Jumlah produk transaksi tidak boleh negatif.");
+        }
+        this.jumlahProduk = jumlahProduk;
     }
 
     public LocalDate getTanggal(){return tanggal;} public String getJenis(){return jenis;} public String getKategori(){return kategori;}
-    public double getNominal(){return nominal;} public double getHpp(){return hpp;} public String getKeterangan(){return keterangan;} public String getProduk(){return produk;}
+    public double getNominal(){return nominal;} public double getHpp(){return hpp;} public String getKeterangan(){return keterangan;} public String getProduk(){return produk;} public int getJumlahProduk(){return jumlahProduk;}
 
     // ---------- Validasi ----------
 

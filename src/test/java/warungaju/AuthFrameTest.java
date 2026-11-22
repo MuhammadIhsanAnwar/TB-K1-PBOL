@@ -22,6 +22,15 @@ class AuthFrameTest {
     }
 
     @Test
+    void passwordMatchIndicatorRequiresNonEmptyMatchingConfirmation() {
+        assertFalse(AuthFrame.passwordsMatch("StrongPassword123!".toCharArray(), new char[0]));
+        assertFalse(AuthFrame.passwordsMatch("StrongPassword123!".toCharArray(),
+            "StrongPassword123?".toCharArray()));
+        assertTrue(AuthFrame.passwordsMatch("StrongPassword123!".toCharArray(),
+            "StrongPassword123!".toCharArray()));
+    }
+
+    @Test
     void emailFormatIndicatorUsesRegistrationEmailRules() {
         assertTrue(AuthFrame.isValidEmail("pemilik+usaha@example.co.id"));
         assertFalse(AuthFrame.isValidEmail("pemilik.example.com"));

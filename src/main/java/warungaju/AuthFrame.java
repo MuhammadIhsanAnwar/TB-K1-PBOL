@@ -66,12 +66,18 @@ public class AuthFrame extends JFrame {
     private final JTextField resetPasswordCode = UI.input("");
     private final JPasswordField resetPasswordNew = UI.passwordInput();
     private final JPasswordField resetPasswordConfirm = UI.passwordInput();
+    private final JLabel resetPasswordStrengthHint = new JLabel(
+        "Gunakan 8+ karakter: huruf besar-kecil, angka, dan simbol.");
+    private final JLabel resetPasswordMatchHint = new JLabel(
+        "Ulangi kata sandi baru untuk memeriksa kecocokan.");
     private final JTextField verificationCode = UI.input("");
     private final JTextField registerName = UI.input("");
     private final JTextField registerEmail = UI.input("");
     private final JLabel registerEmailHint = new JLabel("Gunakan format nama@domain.com");
     private final JPasswordField registerPassword = UI.passwordInput();
     private final JPasswordField confirmPassword = UI.passwordInput();
+    private final JLabel confirmPasswordHint = new JLabel(
+        "Ulangi kata sandi untuk memeriksa kecocokan");
     private final JLabel passwordStrengthLabel = new JLabel(
         "Kekuatan kata sandi: Belum diisi");
     private final JProgressBar passwordStrengthBar = new JProgressBar(0, 5);
@@ -176,6 +182,12 @@ public class AuthFrame extends JFrame {
             completePasswordResetButton.getPreferredSize().height));
         registerEmailHint.setFont(new Font(UI.FONT, Font.PLAIN, 11));
         registerEmailHint.setForeground(UI.TEXT_MUTED);
+        confirmPasswordHint.setFont(new Font(UI.FONT, Font.PLAIN, 11));
+        confirmPasswordHint.setForeground(UI.TEXT_MUTED);
+        resetPasswordStrengthHint.setFont(new Font(UI.FONT, Font.PLAIN, 11));
+        resetPasswordStrengthHint.setForeground(UI.TEXT_MUTED);
+        resetPasswordMatchHint.setFont(new Font(UI.FONT, Font.PLAIN, 11));
+        resetPasswordMatchHint.setForeground(UI.TEXT_MUTED);
         cardPanel.setOpaque(false);
         cardPanel.add(loginPanel(), "login");
         cardPanel.add(passwordResetPanel(), "password-reset");
@@ -235,18 +247,44 @@ public class AuthFrame extends JFrame {
             @Override
             public void insertUpdate(DocumentEvent event) {
                 updatePasswordStrength();
+                updatePasswordMatchIndicator();
             }
 
             @Override
             public void removeUpdate(DocumentEvent event) {
                 updatePasswordStrength();
+                updatePasswordMatchIndicator();
             }
 
             @Override
             public void changedUpdate(DocumentEvent event) {
                 updatePasswordStrength();
+                updatePasswordMatchIndicator();
             }
         });
+        confirmPassword.getDocument().addDocumentListener(new DocumentListener() {
+            @Override
+            public void insertUpdate(DocumentEvent event) {
+                updatePasswordMatchIndicator();
+            }
+
+            @Override
+            public void removeUpdate(DocumentEvent event) {
+                updatePasswordMatchIndicator();
+            }
+
+            @Override
+            public void changedUpdate(DocumentEvent event) {
+                updatePasswordMatchIndicator();
+            }
+        });
+        DocumentListener resetPasswordListener = new DocumentListener() {
+            @Override public void insertUpdate(DocumentEvent event) { updateResetPasswordIndicators(); }
+            @Override public void removeUpdate(DocumentEvent event) { updateResetPasswordIndicators(); }
+            @Override public void changedUpdate(DocumentEvent event) { updateResetPasswordIndicators(); }
+        };
+        resetPasswordNew.getDocument().addDocumentListener(resetPasswordListener);
+        resetPasswordConfirm.getDocument().addDocumentListener(resetPasswordListener);
         registerEmail.getDocument().addDocumentListener(new DocumentListener() {
             @Override
             public void insertUpdate(DocumentEvent event) {
@@ -348,9 +386,11 @@ public class AuthFrame extends JFrame {
         resetPasswordFields = verticalForm();
         addFormItem(resetPasswordFields, wrappedLabel(
             "Kata sandi baru (8+ karakter, huruf besar-kecil, angka, simbol)"), 6);
-        addFormItem(resetPasswordFields, resetPasswordNew, 6);
+        addFormItem(resetPasswordFields, passwordFieldWithVisibility(resetPasswordNew), 4);
+        addFormItem(resetPasswordFields, resetPasswordStrengthHint, 6);
         addFormItem(resetPasswordFields, label("Ulangi kata sandi baru"), 6);
-        addFormItem(resetPasswordFields, resetPasswordConfirm, 6);
+        addFormItem(resetPasswordFields, passwordFieldWithVisibility(resetPasswordConfirm), 4);
+        addFormItem(resetPasswordFields, resetPasswordMatchHint, 6);
         addFormItem(resetPasswordFields, completePasswordResetButton, 6);
         passwordResetForm = form;
         addFormItem(form, resetPasswordMessage, 8);
@@ -374,6 +414,7 @@ public class AuthFrame extends JFrame {
         addFormItem(form, passwordStrengthPanel(), 6);
         addFormItem(form, label("Ulangi kata sandi"), 6);
         addFormItem(form, passwordFieldWithVisibility(confirmPassword), 6);
+        addFormItem(form, confirmPasswordHint, 4);
         addFormItem(form, registerButton, 6);
         panel.add(form, BorderLayout.CENTER);
         return panel;
@@ -527,6 +568,53 @@ public class AuthFrame extends JFrame {
                 + " (" + score + "/5 syarat)");
             passwordStrengthBar.setForeground(score <= 2 ? UI.ACCENT
                 : score == 5 ? UI.GREEN : UI.AMBER);
+        }
+    }
+
+    private void updatePasswordMatchIndicator() {
+        char[] password = registerPassword.getPassword();
+        char[] confirmation = confirmPassword.getPassword();
+        try {
+            if (confirmation.length == 0) {
+                confirmPasswordHint.setText("Ulangi kata sandi untuk memeriksa kecocokan");
+                confirmPasswordHint.setForeground(UI.TEXT_MUTED);
+            } else if (passwordsMatch(password, confirmation)) {
+                confirmPasswordHint.setText("Kata sandi cocok");
+                confirmPasswordHint.setForeground(UI.GREEN);
+            } else {
+                confirmPasswordHint.setText("Kata sandi belum cocok");
+                confirmPasswordHint.setForeground(UI.RED);
+            }
+        } finally {
+            java.util.Arrays.fill(password, '\0');
+            java.util.Arrays.fill(confirmation, '\0');
+        }
+    }
+
+    private void updateResetPasswordIndicators() {
+        char[] password = resetPasswordNew.getPassword();
+        char[] confirmation = resetPasswordConfirm.getPassword();
+        try {
+            int score = passwordCriteriaScore(password);
+            resetPasswordStrengthHint.setText(score == 0
+                ? "Gunakan 8+ karakter: huruf besar-kecil, angka, dan simbol."
+                : "Kekuatan kata sandi: " + passwordStrengthLevel(score)
+                    + " (" + score + "/5 syarat)");
+            resetPasswordStrengthHint.setForeground(score == 5 ? UI.GREEN
+                : score <= 2 ? UI.RED : UI.AMBER);
+            if (confirmation.length == 0) {
+                resetPasswordMatchHint.setText("Ulangi kata sandi baru untuk memeriksa kecocokan.");
+                resetPasswordMatchHint.setForeground(UI.TEXT_MUTED);
+            } else if (passwordsMatch(password, confirmation)) {
+                resetPasswordMatchHint.setText("Kata sandi baru cocok.");
+                resetPasswordMatchHint.setForeground(UI.GREEN);
+            } else {
+                resetPasswordMatchHint.setText("Kata sandi baru belum cocok.");
+                resetPasswordMatchHint.setForeground(UI.RED);
+            }
+        } finally {
+            java.util.Arrays.fill(password, '\0');
+            java.util.Arrays.fill(confirmation, '\0');
         }
     }
 
@@ -938,6 +1026,18 @@ public class AuthFrame extends JFrame {
 
     private void showCard(String name) {
         cards.show(cardPanel, name);
+        // Gerakan singkat membuat perpindahan Masuk, Daftar, dan pemulihan terasa jelas.
+        final int startX = 18;
+        final int baseY = cardPanel.getY();
+        cardPanel.setLocation(startX, baseY);
+        final long started = System.currentTimeMillis();
+        new Timer(15, event -> {
+            double progress = Math.min(1D, (System.currentTimeMillis() - started) / 180D);
+            double eased = 1D - Math.pow(1D - progress, 3D);
+            cardPanel.setLocation((int) Math.round(startX * (1D - eased)), baseY);
+            if (progress >= 1D) ((Timer) event.getSource()).stop();
+            cardPanel.repaint();
+        }).start();
         cardPanel.revalidate();
         cardPanel.repaint();
     }
@@ -985,6 +1085,11 @@ public class AuthFrame extends JFrame {
 
     private static boolean isSixDigitCode(String code) {
         return code != null && code.matches("[0-9]{6}");
+    }
+
+    static boolean passwordsMatch(char[] password, char[] confirmation) {
+        return confirmation != null && confirmation.length > 0
+            && java.util.Arrays.equals(password, confirmation);
     }
 
     private static boolean registrationMayHaveCompleted(Throwable error) {

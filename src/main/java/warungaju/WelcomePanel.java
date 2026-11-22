@@ -8,15 +8,10 @@ import javax.swing.border.EmptyBorder;
 public class WelcomePanel extends JPanel {
     private JButton dashboard;
 
-    public WelcomePanel(final MainFrame frame, Runnable themeToggle) {
+    public WelcomePanel(final MainFrame frame) {
         setLayout(new BorderLayout());
         setBackground(UI.BG_DARK);
         add(brandStrip(), BorderLayout.WEST);
-
-        JPanel topBar = new JPanel(new FlowLayout(FlowLayout.RIGHT, 22, 14));
-        topBar.setOpaque(false);
-        topBar.add(UI.themeToggle(themeToggle));
-        add(topBar, BorderLayout.NORTH);
 
         JPanel center = new JPanel(new GridBagLayout());
         center.setOpaque(false);

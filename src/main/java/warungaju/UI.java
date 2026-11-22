@@ -14,8 +14,6 @@ import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.JTableHeader;
-import com.formdev.flatlaf.FlatDarkLaf;
-import com.formdev.flatlaf.FlatLightLaf;
 
 /**
  * Pusat styling aplikasi dengan palet putih, cokelat hangat, dan merah bata.
@@ -28,7 +26,7 @@ class UI {
     /** Radius sudut (px). ARC = diameter busur yang dipakai Graphics2D dan FlatLaf. */
     static final int RADIUS = 10;
     static final int ARC = RADIUS * 2;
-    static boolean lightMode = true;
+    static final boolean lightMode = true;
 
     // --- Nama lama (dipertahankan) ---
     static Color BG_DARK;        // latar halaman
@@ -68,8 +66,7 @@ class UI {
     }
 
     static void initTheme() {
-        if (lightMode) {
-            BG_DARK = new Color(250, 247, 243);
+        BG_DARK = new Color(250, 247, 243);
             GLASS_LIGHT = Color.WHITE;
             GLASS_BORDER = new Color(234, 224, 216);
             GLASS_ACTIVE = new Color(250, 232, 229);
@@ -89,30 +86,7 @@ class UI {
             HEADER_BG = new Color(246, 239, 234);
             GREEN = new Color(125, 79, 59);
             RED = new Color(180, 55, 48);
-            AMBER = new Color(166, 96, 59);
-        } else {
-            BG_DARK = new Color(45, 34, 30);
-            GLASS_LIGHT = new Color(60, 46, 41);
-            GLASS_BORDER = new Color(91, 70, 63);
-            GLASS_ACTIVE = new Color(89, 55, 51);
-            TEXT_LIGHT = new Color(249, 242, 237);
-            TEXT_MUTED = new Color(202, 180, 168);
-            ACCENT = new Color(220, 96, 83);
-            ACCENT_HOVER = new Color(237, 117, 101);
-            PURPLE_TEXT = new Color(220, 158, 125);
-            SIDEBAR_BG = new Color(38, 29, 26);
-            SIDEBAR_HOVER = new Color(58, 42, 38);
-            SIDEBAR_ACTIVE = new Color(79, 48, 44);
-            SIDEBAR_TEXT = new Color(215, 197, 187);
-            SIDEBAR_ACTIVE_TEXT = new Color(255, 242, 237);
-            BUTTON_TEXT = Color.WHITE;
-            INPUT_BG = new Color(69, 51, 45);
-            ROW_ALT = new Color(54, 42, 38);
-            HEADER_BG = new Color(72, 53, 47);
-            GREEN = new Color(220, 158, 125);
-            RED = new Color(239, 126, 113);
-            AMBER = new Color(231, 173, 123);
-        }
+        AMBER = new Color(166, 96, 59);
         // Sisa nama lama: semuanya warna solid, tidak ada gradient lagi.
         GLASS_TOP = GLASS_LIGHT;
         GLASS_BOTTOM = GLASS_LIGHT;
@@ -168,16 +142,13 @@ class UI {
         UIManager.put("TableHeader.foreground", TEXT_LIGHT);
         UIManager.put("OptionPane.background", BG_DARK);
         UIManager.put("OptionPane.messageForeground", TEXT_LIGHT);
+        UIManager.put("OptionPane.messageFont", new Font(FONT, Font.PLAIN, 14));
+        UIManager.put("OptionPane.buttonFont", new Font(FONT, Font.BOLD, 13));
+        UIManager.put("OptionPane.border", BorderFactory.createCompoundBorder(
+            BorderFactory.createLineBorder(GLASS_BORDER), BorderFactory.createEmptyBorder(10, 12, 10, 12)));
         UIManager.put("PopupMenu.background", GLASS_LIGHT);
         UIManager.put("ToolTip.background", lightMode ? TEXT_LIGHT : GLASS_LIGHT);
         UIManager.put("ToolTip.foreground", lightMode ? Color.WHITE : TEXT_LIGHT);
-    }
-
-    static void toggleTheme() {
-        lightMode = !lightMode;
-        if (lightMode) FlatLightLaf.setup();
-        else FlatDarkLaf.setup();
-        initTheme();
     }
 
     // ---------- HTML helper (kode warna lama tetap dipetakan) ----------
@@ -385,14 +356,6 @@ class UI {
         };
         p.setOpaque(false);
         return p;
-    }
-
-    /** Tombol ganti tema: teks biasa, bukan toggle animasi. */
-    static JButton themeToggle(final Runnable onToggle) {
-        JButton b = secondaryButton(lightMode ? "Mode gelap" : "Mode terang");
-        b.setBorder(BorderFactory.createEmptyBorder(6, 14, 6, 14));
-        b.addActionListener(e -> onToggle.run());
-        return b;
     }
 
     static JPanel card(String title, String value, Color color) {
@@ -737,6 +700,58 @@ class UI {
         field.setCaretColor(ACCENT);
         field.setFont(new Font(FONT, Font.PLAIN, 14));
         return field;
+    }
+
+    /** Field kata sandi dengan tombol mata yang dapat dipakai di seluruh form. */
+    static JPanel passwordFieldWithVisibility(final JPasswordField field) {
+        final EyeIcon eye = new EyeIcon();
+        final JButton toggle = new JButton(eye);
+        toggle.setPreferredSize(new Dimension(36, 36));
+        toggle.setBorderPainted(false);
+        toggle.setContentAreaFilled(false);
+        toggle.setFocusPainted(false);
+        toggle.setToolTipText("Tampilkan kata sandi");
+        toggle.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        final char echo = field.getEchoChar();
+        Insets margin = field.getMargin();
+        field.setMargin(new Insets(margin.top, margin.left, margin.bottom, margin.right + 40));
+        JPanel panel = new JPanel(null) {
+            @Override public void doLayout() {
+                field.setBounds(0, 0, getWidth(), getHeight());
+                toggle.setBounds(getWidth() - 39, (getHeight() - 36) / 2, 36, 36);
+            }
+        };
+        panel.setOpaque(false);
+        panel.setPreferredSize(new Dimension(field.getPreferredSize().width, 42));
+        final boolean[] visible = {false};
+        toggle.addActionListener(event -> {
+            visible[0] = !visible[0];
+            field.setEchoChar(visible[0] ? (char) 0 : echo);
+            eye.visible = visible[0];
+            toggle.setToolTipText(visible[0] ? "Sembunyikan kata sandi" : "Tampilkan kata sandi");
+            toggle.repaint();
+        });
+        panel.add(field);
+        panel.add(toggle);
+        return panel;
+    }
+
+    private static final class EyeIcon implements Icon {
+        boolean visible;
+        public int getIconWidth() { return 18; }
+        public int getIconHeight() { return 18; }
+        public void paintIcon(Component c, Graphics graphics, int x, int y) {
+            Graphics2D g = (Graphics2D) graphics.create();
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g.setColor(TEXT_MUTED);
+            g.setStroke(new BasicStroke(1.5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+            java.awt.geom.Path2D eye = new java.awt.geom.Path2D.Double();
+            eye.moveTo(x + 1, y + 9); eye.quadTo(x + 9, y + 1, x + 17, y + 9);
+            eye.quadTo(x + 9, y + 17, x + 1, y + 9); g.draw(eye);
+            if (visible) g.drawLine(x + 3, y + 15, x + 15, y + 3);
+            else g.fillOval(x + 7, y + 7, 4, 4);
+            g.dispose();
+        }
     }
 
     // ---------- Tabel ----------

@@ -26,6 +26,28 @@ function safeDiagnostic(value: unknown): string {
     .slice(0, 500);
 }
 
+/**
+ * Supabase Auth requires every Send Email Hook response, including errors, to
+ * be JSON and to explicitly declare its content type.  Without this header
+ * Auth rejects the hook response after the provider has already delivered the
+ * email, which makes signup/recovery appear to fail in the desktop app.
+ */
+function hookResponse(body: Record<string, unknown>, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+function hookError(status: number, message: string): Response {
+  return hookResponse({
+    error: {
+      http_code: status,
+      message,
+    },
+  }, status);
+}
+
 async function brevoErrorDescription(response: Response): Promise<string> {
   const body = await response.text();
   if (!body) return "empty response";
@@ -166,7 +188,7 @@ function createEmailTemplate(
 
 Deno.serve(async (req: Request) => {
   if (req.method !== "POST") {
-    return new Response("Method not allowed", { status: 405 });
+    return hookError(405, "Method not allowed");
   }
 
   try {
@@ -178,9 +200,7 @@ Deno.serve(async (req: Request) => {
     if (!brevoApiKey || !fromEmail || !fromName || !hookSecret) {
       console.error("Required environment configuration is missing.");
 
-      return new Response("Server configuration error", {
-        status: 500,
-      });
+      return hookError(500, "Server configuration error");
     }
 
     // Verify the Supabase Auth webhook signature.
@@ -196,9 +216,7 @@ Deno.serve(async (req: Request) => {
       verifiedPayload = webhook.verify(payload, headers) as SupabaseEmailHookPayload;
     } catch {
       console.error("Supabase Send Email Hook signature or payload verification failed.");
-      return new Response("Invalid signed webhook payload", {
-        status: 400,
-      });
+      return hookError(400, "Invalid signed webhook payload");
     }
 
     const email = verifiedPayload.user?.email;
@@ -207,17 +225,13 @@ Deno.serve(async (req: Request) => {
 
     if (typeof email !== "string" || !email.trim()
       || typeof token !== "string" || !/^[0-9]{6}$/.test(token)) {
-      return new Response("Invalid email payload", {
-        status: 400,
-      });
+      return hookError(400, "Invalid email payload");
     }
 
     if (action !== "signup" && action !== "recovery") {
       console.error("Unsupported email action:", safeDiagnostic(action ?? "missing"));
 
-      return new Response("Unsupported email action", {
-        status: 400,
-      });
+      return hookError(400, "Unsupported email action");
     }
 
     const { subject, htmlContent } = createEmailTemplate(
@@ -252,9 +266,7 @@ Deno.serve(async (req: Request) => {
       });
     } catch (error) {
       console.error("Brevo API request failed:", safeDiagnostic(error));
-      return new Response("Email delivery temporarily unavailable", {
-        status: 503,
-      });
+      return hookError(503, "Email delivery temporarily unavailable");
     }
 
     if (!brevoResponse.ok) {
@@ -271,12 +283,11 @@ Deno.serve(async (req: Request) => {
         details,
       );
 
-      return new Response("Email delivery failed", {
-        status: brevoResponse.status >= 500 ? 503 : 502,
-      });
+      return hookError(brevoResponse.status >= 500 ? 503 : 502,
+        "Email delivery failed");
     }
 
-    return new Response(null, { status: 200 });
+    return hookResponse({ message: "Email sent successfully." });
 
   } catch (error) {
     console.error(
@@ -284,8 +295,6 @@ Deno.serve(async (req: Request) => {
       safeDiagnostic(error),
     );
 
-    return new Response("Webhook processing failed", {
-      status: 500,
-    });
+    return hookError(500, "Webhook processing failed");
   }
 });

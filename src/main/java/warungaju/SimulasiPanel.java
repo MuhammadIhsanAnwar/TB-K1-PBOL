@@ -29,7 +29,7 @@ public class SimulasiPanel extends JPanel {
         UI.field(form, g, "Harga bahan baku / unit", bahan, 0);
         UI.field(form, g, "Jumlah karyawan", karyawan, 1);
         UI.field(form, g, "Gaji / karyawan", gaji, 2);
-        UI.field(form, g, "Jam operasional / hari", jam, 3);
+        UI.field(form, g, "Jam operasional / bulan", jam, 3);
         UI.field(form, g, "Target penjualan / bulan", target, 4);
         UI.field(form, g, "Harga jual / unit", harga, 5);
         

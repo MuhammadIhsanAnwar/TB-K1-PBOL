@@ -28,8 +28,25 @@ public class LaporanPanel extends JPanel {
         JPanel actions = new JPanel();
         actions.setOpaque(false);
         actions.add(UI.secondaryButton("Ekspor PDF (segera hadir)"));
-        actions.add(UI.secondaryButton("Ekspor Excel (segera hadir)"));
+        JButton exportExcel = UI.secondaryButton("Ekspor Excel");
+        exportExcel.addActionListener(event -> exportExcel(f));
+        actions.add(exportExcel);
         add(actions, BorderLayout.SOUTH);
+    }
+
+    private void exportExcel(MainFrame frame) {
+        JFileChooser chooser = new JFileChooser();
+        if (chooser.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) return;
+        java.io.File chosen = chooser.getSelectedFile();
+        java.io.File file = chosen.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".xlsx")
+            ? chosen : new java.io.File(chosen.getAbsolutePath() + ".xlsx");
+        try {
+            new ExcelService().eksporLaporan(file, frame.laporan.semua());
+            JOptionPane.showMessageDialog(this, "Laporan Excel berhasil dibuat.");
+        } catch (java.io.IOException ex) {
+            JOptionPane.showMessageDialog(this, "Ekspor Excel gagal: " + ex.getMessage(),
+                "Ekspor gagal", JOptionPane.ERROR_MESSAGE);
+        }
     }
 
     private JPanel panelLaporan(Laporan laporan) {
