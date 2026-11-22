@@ -31,6 +31,7 @@ warungaju\SampleSalesWorkbook$Product.class
 warungaju\AuthFrame$7.class
 warungaju\AuthFrame$13.class
 warungaju\LaporanArusKas.class
+warungaju\UI$PagedTable$1.class
 warungaju\AuthFrame$PasswordEyeIcon.class
 warungaju\AuthFrame$9.class
 warungaju\AuthFrame$11.class
@@ -56,6 +57,7 @@ warungaju\AccountDialog$2.class
 warungaju\WorkspaceData$CashFlowSettings.class
 warungaju\AuthSession.class
 warungaju\LaporanNeraca.class
+warungaju\PengeluaranPanel.class
 warungaju\AuthFrame$8.class
 warungaju\Laporan$Baris.class
 warungaju\ProdukPanel.class
@@ -66,6 +68,8 @@ warungaju\UI$SolidButton.class
 warungaju\SupabaseJdbcServer$ApiException.class
 warungaju\SupabaseClient.class
 warungaju\UI$NavIcon.class
+warungaju\DataUsaha.class
+warungaju\PdfExportService.class
 warungaju\WelcomePanel$1.class
 warungaju\AccountDialog.class
 warungaju\ArusKasPanel.class
@@ -75,6 +79,7 @@ warungaju\AuthFrame$15.class
 warungaju\AuthFrame$6.class
 warungaju\UI$7.class
 warungaju\SampleSalesWorkbook.class
+warungaju\PengeluaranPanel$1.class
 warungaju\MainFrame.class
 warungaju\UI$OutlineButton.class
 warungaju\SupabaseJdbcServer$1.class

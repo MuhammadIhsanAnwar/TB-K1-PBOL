@@ -48,11 +48,15 @@ public class TransaksiPanel extends JPanel {
         JButton delete = UI.secondaryButton("Hapus");
         JButton template = UI.secondaryButton("Unduh Template Excel");
         JButton imp = UI.secondaryButton("Impor Excel");
+        JButton exportExcel = UI.secondaryButton("Ekspor Excel");
+        JButton exportPdf = UI.secondaryButton("Ekspor PDF");
         actions.add(add);
         actions.add(edit);
         actions.add(delete);
         actions.add(template);
         actions.add(imp);
+        actions.add(exportExcel);
+        actions.add(exportPdf);
 
         JTextField search = UI.input("");
         heading.add(UI.searchBar(search, "Cari kategori atau keterangan"), BorderLayout.EAST);
@@ -76,16 +80,18 @@ public class TransaksiPanel extends JPanel {
             @Override
             public void changedUpdate(javax.swing.event.DocumentEvent e) { filter(); }
             void filter() {
-                sorter.setRowFilter(search.getText().trim().isEmpty() ? null : RowFilter.regexFilter("(?i)" + java.util.regex.Pattern.quote(search.getText()), 1, 2, 4));
+                UI.setTableFilter(table, search.getText().trim().isEmpty() ? null : RowFilter.regexFilter("(?i)" + java.util.regex.Pattern.quote(search.getText()), 1, 2, 4));
             }
         });
 
-        add(UI.scrollPane(table), BorderLayout.CENTER);
+        add(UI.paginatedTable(table), BorderLayout.CENTER);
         add.addActionListener(e -> dialog(null, -1));
         edit.addActionListener(e -> editSelected());
         delete.addActionListener(e -> deleteSelected());
         template.addActionListener(e -> download());
         imp.addActionListener(e -> importExcel());
+        exportExcel.addActionListener(e -> export(false));
+        exportPdf.addActionListener(e -> export(true));
     }
 
     private Object[] rowData(Transaksi t) {
@@ -158,6 +164,9 @@ public class TransaksiPanel extends JPanel {
         JTextField ket = new JTextField(edit && existing.getKeterangan() != null ? existing.getKeterangan() : "");
         JComboBox<String> jenis = new JComboBox<>(new String[]{"Pemasukan", "Pengeluaran"});
         JComboBox<String> kat = new JComboBox<>(cats.toArray(new String[0]));
+        JComboBox<String> produk = new JComboBox<>();
+        produk.addItem("-- tidak terkait produk --");
+        for (Produk item : f.produk) produk.addItem(item.getNama());
         if (edit) {
             jenis.setSelectedItem(existing.getJenis());
             kat.setSelectedItem(existing.getKategori());
@@ -169,28 +178,45 @@ public class TransaksiPanel extends JPanel {
         g.anchor = GridBagConstraints.WEST;
         UI.field(p, g, "Jenis", jenis, 0);
         UI.field(p, g, "Kategori", kat, 1);
-        UI.field(p, g, "Nominal", nominal, 2);
-        UI.field(p, g, "Keterangan", ket, 3);
+        UI.field(p, g, "Produk (untuk penjualan)", produk, 2);
+        JTextField jumlah = new JTextField("");
+        UI.field(p, g, "Jumlah unit", jumlah, 3);
+        UI.field(p, g, "Nominal (otomatis bila pilih produk)", nominal, 4);
+        UI.field(p, g, "Keterangan", ket, 5);
 
         int ok = JOptionPane.showConfirmDialog(this, p, edit ? "Ubah transaksi" : "Tambah transaksi",
             JOptionPane.OK_CANCEL_OPTION);
         if (ok != JOptionPane.OK_OPTION) return;
 
         try {
-            double value = parseNominal(nominal.getText());
-            if (value <= 0) {
-                JOptionPane.showMessageDialog(this, "Nominal harus lebih dari 0.", "Validasi", JOptionPane.WARNING_MESSAGE);
-                return;
-            }
             LocalDate tanggal = edit ? existing.getTanggal() : LocalDate.now();
-            Transaksi t = new Transaksi(tanggal, (String) jenis.getSelectedItem(),
-                (String) kat.getSelectedItem(), value, ket.getText());
+            String productName = String.valueOf(produk.getSelectedItem());
+            boolean saleProduct = "Pemasukan".equals(jenis.getSelectedItem())
+                && "Penjualan".equals(kat.getSelectedItem()) && !productName.startsWith("--");
+            double value;
+            Transaksi t;
+            if (saleProduct) {
+                int quantity = Integer.parseInt(jumlah.getText().trim());
+                Produk selected = findProduk(productName);
+                if (quantity <= 0 || selected == null || selected.getStok() < quantity) {
+                    throw new ValidasiException(selected == null ? "Produk tidak ditemukan." : "Stok produk tidak mencukupi.");
+                }
+                value = selected.getHargaJual() * quantity;
+                t = new Transaksi(tanggal, "Pemasukan", "Penjualan", value,
+                    selected.getHpp() * quantity, ket.getText(), selected.getNama(), quantity);
+            } else {
+                value = parseNominal(nominal.getText());
+                if (value <= 0) throw new ValidasiException("Nominal harus lebih dari 0.");
+                t = new Transaksi(tanggal, (String) jenis.getSelectedItem(),
+                    (String) kat.getSelectedItem(), value, ket.getText());
+            }
 
             if (edit) {
                 f.transaksi.set(index, t);                       // 1) data utama
                 Object[] data = rowData(t);                      // 2) tampilan
                 for (int c = 0; c < data.length; c++) model.setValueAt(data[c], index, c);
             } else {
+                if (saleProduct) kurangiStokUntukPenjualanImpor(t);
                 f.transaksi.add(t);
                 row(t);
             }
@@ -201,6 +227,25 @@ public class TransaksiPanel extends JPanel {
         } catch (NumberFormatException ex) {
             JOptionPane.showMessageDialog(this, "Nominal harus berupa angka.", "Validasi", JOptionPane.WARNING_MESSAGE);
         }
+    }
+
+    private Produk findProduk(String name) {
+        for (Produk item : f.produk) if (item.getNama().equalsIgnoreCase(name)) return item;
+        return null;
+    }
+
+    private void export(boolean pdf) {
+        JFileChooser chooser = new JFileChooser();
+        if (chooser.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) return;
+        File raw = chooser.getSelectedFile();
+        File file = new File(raw.getAbsolutePath() + (pdf ? ".pdf" : ".xlsx"));
+        java.util.List<Object[]> rows = new ArrayList<>();
+        for (Transaksi item : f.transaksi) rows.add(new Object[]{item.getTanggal(), item.getJenis(), item.getKategori(), item.getNominal(), item.getHpp(), item.getProduk(), item.getJumlahProduk(), item.getKeterangan()});
+        try {
+            String[] headers = {"Tanggal", "Jenis", "Kategori", "Nominal", "HPP", "Produk", "Jumlah", "Keterangan"};
+            if (pdf) DataExportService.pdf(file, "Transaksi", headers, rows); else DataExportService.excel(file, "Transaksi", headers, rows);
+            JOptionPane.showMessageDialog(this, "Data transaksi berhasil diekspor.");
+        } catch (IOException ex) { JOptionPane.showMessageDialog(this, "Ekspor gagal: " + ex.getMessage(), "Ekspor", JOptionPane.ERROR_MESSAGE); }
     }
 
     /** Menerima "125000", "125.000", atau "Rp 125.000". Titik dianggap pemisah ribuan. */

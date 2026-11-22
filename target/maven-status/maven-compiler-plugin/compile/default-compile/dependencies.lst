@@ -15,3 +15,6 @@ classpath:C:\Users\muham\.m2\repository\com\github\virtuald\curvesapi\1.08\curve
 classpath:C:\Users\muham\.m2\repository\org\apache\logging\log4j\log4j-api\2.21.1\log4j-api-2.21.1.jar	317479:1793703131946
 classpath:C:\Users\muham\.m2\repository\org\apache\commons\commons-collections4\4.4\commons-collections4-4.4.jar	751914:1793703132237
 classpath:C:\Users\muham\.m2\repository\org\apache\logging\log4j\log4j-core\2.21.1\log4j-core-2.21.1.jar	1895892:1795343143441
+classpath:C:\Users\muham\.m2\repository\org\apache\pdfbox\pdfbox\2.0.30\pdfbox-2.0.30.jar	2781703:1795344329803
+classpath:C:\Users\muham\.m2\repository\org\apache\pdfbox\fontbox\2.0.30\fontbox-2.0.30.jar	1567969:1795344330211
+classpath:C:\Users\muham\.m2\repository\commons-logging\commons-logging\1.2\commons-logging-1.2.jar	61829:1795344329899

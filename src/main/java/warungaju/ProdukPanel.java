@@ -1,6 +1,8 @@
 package warungaju;
 
 import java.awt.*;
+import java.io.File;
+import java.io.IOException;
 import javax.swing.*;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
@@ -51,6 +53,10 @@ public class ProdukPanel extends JPanel {
         JButton btnHapus = UI.secondaryButton("Hapus");
         JButton btnTambahStok = UI.secondaryButton("Tambah Stok");
         JButton btnKurangiStok = UI.secondaryButton("Kurangi Stok");
+        JButton btnTemplate = UI.secondaryButton("Template Excel");
+        JButton btnImpor = UI.secondaryButton("Impor Produk Excel");
+        JButton btnExcel = UI.secondaryButton("Ekspor Excel");
+        JButton btnPdf = UI.secondaryButton("Ekspor PDF");
 
         JTextField txtCari = UI.input("");
         heading.add(UI.searchBar(txtCari, "Cari nama produk"), BorderLayout.EAST);
@@ -60,6 +66,10 @@ public class ProdukPanel extends JPanel {
         actions.add(btnHapus);
         actions.add(btnTambahStok);
         actions.add(btnKurangiStok);
+        actions.add(btnTemplate);
+        actions.add(btnImpor);
+        actions.add(btnExcel);
+        actions.add(btnPdf);
         top.add(heading, BorderLayout.NORTH);
         top.add(actions, BorderLayout.CENTER);
         add(top, BorderLayout.NORTH);
@@ -89,9 +99,9 @@ public class ProdukPanel extends JPanel {
                 String kata = txtCari.getText().trim();
 
                 if (kata.isEmpty()) {
-                    sorter.setRowFilter(null);
+                    UI.setTableFilter(table, null);
                 } else {
-                    sorter.setRowFilter(
+                    UI.setTableFilter(table,
                         RowFilter.regexFilter(
                             "(?i)" + java.util.regex.Pattern.quote(kata), 0
                         )
@@ -100,7 +110,7 @@ public class ProdukPanel extends JPanel {
             }
         });
 
-        add(UI.scrollPane(table), BorderLayout.CENTER);
+        add(UI.paginatedTable(table), BorderLayout.CENTER);
 
         muatUlang();
 
@@ -111,6 +121,10 @@ public class ProdukPanel extends JPanel {
         btnHapus.addActionListener(e -> hapus());
         btnTambahStok.addActionListener(e -> ubahStok(true));
         btnKurangiStok.addActionListener(e -> ubahStok(false));
+        btnTemplate.addActionListener(e -> downloadTemplate());
+        btnImpor.addActionListener(e -> importExcel());
+        btnExcel.addActionListener(e -> export(false));
+        btnPdf.addActionListener(e -> export(true));
     }
 
 
@@ -225,6 +239,45 @@ public class ProdukPanel extends JPanel {
         } catch (ValidasiException ex) {
             peringatan(ex.getMessage());
         }
+    }
+
+    private void downloadTemplate() {
+        JFileChooser chooser = new JFileChooser();
+        if (chooser.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) return;
+        File selected = chooser.getSelectedFile();
+        File file = selected.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".xlsx") ? selected
+            : new File(selected.getAbsolutePath() + ".xlsx");
+        try { new ExcelService().buatTemplateProduk(file); JOptionPane.showMessageDialog(this, "Template Produk/HPP berhasil dibuat."); }
+        catch (IOException ex) { peringatan("Template gagal dibuat: " + ex.getMessage()); }
+    }
+
+    private void importExcel() {
+        JFileChooser chooser = new JFileChooser();
+        if (chooser.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) return;
+        try {
+            java.util.List<Produk> imported = new ExcelService().imporProduk(chooser.getSelectedFile());
+            for (Produk item : imported) periksaDuplikat(item.getNama(), null);
+            if (imported.isEmpty()) { peringatan("File tidak memiliki baris produk untuk diimpor."); return; }
+            int answer = JOptionPane.showConfirmDialog(this, "Impor " + imported.size()
+                + " produk beserta HPP dan stok awal?", "Konfirmasi impor", JOptionPane.OK_CANCEL_OPTION);
+            if (answer != JOptionPane.OK_OPTION) return;
+            f.produk.addAll(imported);
+            muatUlang(); f.persistWorkspace(() -> JOptionPane.showMessageDialog(this, "Produk dan HPP berhasil diimpor dan disimpan."));
+        } catch (IOException | ValidasiException ex) { peringatan("Impor Produk/HPP gagal: " + ex.getMessage()); }
+    }
+
+    private void export(boolean pdf) {
+        JFileChooser chooser = new JFileChooser();
+        if (chooser.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) return;
+        File selected = chooser.getSelectedFile();
+        File file = new File(selected.getAbsolutePath() + (pdf ? ".pdf" : ".xlsx"));
+        java.util.List<Object[]> rows = new java.util.ArrayList<>();
+        for (Produk p : f.produk) rows.add(new Object[]{p.getNama(), p.getBiayaProduksi(), p.getJumlahProduksi(), p.getHargaJual(), p.getStok(), p.getHpp(), p.getMargin()});
+        try {
+            String[] headers = {"Produk", "Biaya Produksi", "Jumlah Produksi", "Harga Jual", "Stok", "HPP", "Margin (%)"};
+            if (pdf) DataExportService.pdf(file, "Produk dan HPP", headers, rows); else DataExportService.excel(file, "Produk dan HPP", headers, rows);
+            JOptionPane.showMessageDialog(this, "Data produk berhasil diekspor.");
+        } catch (IOException ex) { peringatan("Ekspor gagal: " + ex.getMessage()); }
     }
 
 

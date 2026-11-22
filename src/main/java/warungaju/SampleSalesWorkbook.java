@@ -19,22 +19,35 @@ import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 /** Generator data contoh penjualan grosir/eceran yang siap diimpor ke aplikasi. */
 public final class SampleSalesWorkbook {
     private static final Product[] PRODUCTS = {
-        new Product("Beras Premium 5 kg", 68000, 75000),
-        new Product("Minyak Goreng 1 L", 15500, 18000),
-        new Product("Gula Pasir 1 kg", 14500, 17000),
-        new Product("Tepung Terigu 1 kg", 10500, 12500),
-        new Product("Mie Instan Karton", 94000, 110000),
-        new Product("Air Mineral Dus", 39000, 48000),
-        new Product("Teh Celup Kotak", 7500, 10000),
-        new Product("Kopi Sachet Pak", 12000, 15000),
-        new Product("Sabun Cuci Piring", 8500, 11000),
-        new Product("Deterjen 800 g", 17500, 22000),
-        new Product("Tisu Gulung Pak", 11500, 14500),
-        new Product("Biskuit Kaleng", 29000, 36000),
-        new Product("Susu UHT 1 L", 16500, 21000),
-        new Product("Telur Ayam Rak", 46000, 54000),
-        new Product("Kecap Manis 600 ml", 12500, 16000)
+        new Product("Beras Raja Platinum - 5 kg", 68000, 75000),
+        new Product("Bimoli Minyak Goreng - 1 L", 15500, 18000),
+        new Product("Gulaku Gula Pasir - 1 kg", 14500, 17000),
+        new Product("Segitiga Biru Tepung Terigu - 1 kg", 10500, 12500),
+        new Product("Indomie Mi Goreng - karton 40 x 85 g", 94000, 110000),
+        new Product("Aqua Air Mineral - dus 24 x 600 ml", 39000, 48000),
+        new Product("SariWangi Teh Celup - 25 kantong", 7500, 10000),
+        new Product("Kapal Api Kopi Sachet - pak 10 x 25 g", 12000, 15000),
+        new Product("Sunlight Sabun Cuci Piring - 755 ml", 8500, 11000),
+        new Product("Rinso Deterjen - 800 g", 17500, 22000),
+        new Product("Paseo Tisu Gulung - pak 10 roll", 11500, 14500),
+        new Product("Khong Guan Biskuit Kaleng - 1600 g", 29000, 36000),
+        new Product("Ultra Milk Susu UHT - 1 L", 16500, 21000),
+        new Product("Telur Ayam Negeri - rak 30 butir", 46000, 54000),
+        new Product("Bango Kecap Manis - 600 ml", 12500, 16000)
     };
+    private static final String[][] CATALOG = {
+        {"Indomie Mi Instan", "Indomie"}, {"Mie Sedaap Mi Instan", "Mie Sedaap"}, {"Pop Mie", "Indomie"}, {"Sarimi Mi Instan", "Sarimi"}, {"Supermi Mi Instan", "Supermi"},
+        {"Aqua Air Mineral", "Aqua"}, {"Le Minerale Air Mineral", "Le Minerale"}, {"Cleo Air Mineral", "Cleo"}, {"Teh Botol Sosro", "Sosro"}, {"Pucuk Harum Teh", "Mayora"},
+        {"Coca-Cola Minuman Bersoda", "Coca-Cola"}, {"Fanta Minuman Bersoda", "Fanta"}, {"Sprite Minuman Bersoda", "Sprite"}, {"Good Day Kopi", "Kapal Api"}, {"Kopiko 78C Kopi", "Mayora"},
+        {"Rinso Deterjen", "Rinso"}, {"So Klin Deterjen", "Wings"}, {"Sunlight Sabun Cuci", "Unilever"}, {"Mama Lemon Sabun Cuci", "Wings"}, {"Lifebuoy Sabun Mandi", "Unilever"},
+        {"Lux Sabun Mandi", "Unilever"}, {"Pepsodent Pasta Gigi", "Unilever"}, {"Closeup Pasta Gigi", "Unilever"}, {"Sunsilk Sampo", "Unilever"}, {"Pantene Sampo", "P&G"},
+        {"Royco Bumbu", "Unilever"}, {"Masako Kaldu", "Ajinomoto"}, {"Sasa Tepung Bumbu", "Sasa"}, {"Bango Kecap Manis", "Unilever"}, {"ABC Kecap Manis", "Heinz ABC"},
+        {"Gulaku Gula Pasir", "Gulaku"}, {"Rose Brand Gula Pasir", "Rose Brand"}, {"Segitiga Biru Tepung", "Bogasari"}, {"Kunci Biru Tepung", "Bogasari"}, {"Bimoli Minyak Goreng", "Bimoli"},
+        {"Tropical Minyak Goreng", "Tropical"}, {"Sania Minyak Goreng", "Sania"}, {"Roma Malkist", "Mayora"}, {"Beng-Beng Wafer", "Mayora"}, {"Chitato Keripik", "Indofood"},
+        {"Qtela Keripik", "Indofood"}, {"SilverQueen Cokelat", "Delfi"}, {"Oreo Biskuit", "Mondelez"}, {"Tango Wafer", "Orang Tua"}, {"Ultra Milk Susu UHT", "UltraJaya"},
+        {"Indomilk Susu UHT", "Indomilk"}, {"Bear Brand Susu Steril", "Nestle"}, {"SariWangi Teh", "Unilever"}, {"Kapal Api Kopi", "Kapal Api"}, {"Paseo Tisu", "Asia Pulp"}
+    };
+    private static final String[] SIZES = {"40 g", "65 g", "85 g", "100 g", "200 g", "250 g", "330 ml", "500 ml", "750 ml", "1 L"};
     private static final String[] HEADERS = {"Tanggal Transaksi", "Nama Produk", "Jumlah Terjual",
         "Harga Jual/Unit", "Total Penjualan", "HPP/Unit", "Total HPP", "Keterangan"};
 
@@ -42,8 +55,48 @@ public final class SampleSalesWorkbook {
     }
 
     public static void main(String[] args) throws IOException {
-        File output = new File(args.length == 0 ? "Contoh-Data-Penjualan-500-Baris.xlsx" : args[0]);
-        create(output);
+        if (args.length == 2 && "products".equalsIgnoreCase(args[0])) {
+            createProducts(new File(args[1]));
+            return;
+        }
+        String folder = args.length == 0 ? "." : args[0];
+        create(new File(folder, "Contoh-Data-Penjualan-500-Baris.xlsx"));
+        createProducts(new File(folder, "Contoh-Data-Produk-HPP-500-Baris.xlsx"));
+        createExpenses(new File(folder, "Contoh-Data-Pengeluaran-500-Baris.xlsx"));
+    }
+
+    static void createProducts(File output) throws IOException {
+        try (Workbook book = new XSSFWorkbook(); FileOutputStream out = new FileOutputStream(output)) {
+            Sheet sheet = book.createSheet("Produk dan HPP");
+            String[] headers = {"Nama Produk", "Total Biaya Produksi", "Jumlah Diproduksi", "Harga Jual/Unit", "Stok Awal", "Merek", "Ukuran"};
+            CellStyle header = headerStyle(book); Row first = sheet.createRow(0);
+            for (int c = 0; c < headers.length; c++) { Cell cell = first.createCell(c); cell.setCellValue(headers[c]); cell.setCellStyle(header); }
+            for (int i = 0; i < 500; i++) {
+                Product contoh = i < PRODUCTS.length ? PRODUCTS[i] : null;
+                int cost = contoh == null ? 3000 + (i % 25) * 1200 : (int) contoh.cost;
+                int made = contoh == null ? 20 + (i % 40) : 1;
+                int price = contoh == null ? (int) Math.ceil((cost / (double) made) * 1.35 / 500D) * 500 : (int) contoh.price;
+                int catalogIndex = Math.max(0, i - PRODUCTS.length);
+                String[] catalog = CATALOG[catalogIndex % CATALOG.length]; String size = SIZES[(catalogIndex / CATALOG.length) % SIZES.length];
+                String name = contoh == null ? catalog[0] + " - " + size : contoh.name;
+                Row row = sheet.createRow(i + 1); row.createCell(0).setCellValue(name);
+                row.createCell(1).setCellValue(cost); row.createCell(2).setCellValue(made); row.createCell(3).setCellValue(Math.max(price, 1000)); row.createCell(4).setCellValue(contoh == null ? 80 + (i % 70) : 1000);
+                row.createCell(5).setCellValue(contoh == null ? catalog[1] : "Sesuai nama produk"); row.createCell(6).setCellValue(contoh == null ? size : "Sesuai nama produk");
+            }
+            sheet.createFreezePane(0, 1); for (int c = 0; c < headers.length; c++) sheet.autoSizeColumn(c); book.write(out);
+        }
+    }
+
+    static void createExpenses(File output) throws IOException {
+        String[] categories = {"Bahan baku", "Operasional", "Transportasi", "Listrik dan air", "Sewa", "Kemasan", "Gaji harian", "Perlengkapan toko"};
+        try (Workbook book = new XSSFWorkbook(); FileOutputStream out = new FileOutputStream(output)) {
+            Sheet sheet = book.createSheet("Pengeluaran"); String[] headers = {"Tanggal Transaksi", "Kategori", "Nominal", "Keterangan"};
+            CellStyle header = headerStyle(book); Row first = sheet.createRow(0);
+            for (int c = 0; c < headers.length; c++) { Cell cell = first.createCell(c); cell.setCellValue(headers[c]); cell.setCellStyle(header); }
+            LocalDate start = LocalDate.of(2026, 1, 1);
+            for (int i = 0; i < 500; i++) { Row row = sheet.createRow(i + 1); row.createCell(0).setCellValue(start.plusDays(i / 2).toString()); row.createCell(1).setCellValue(categories[i % categories.length]); row.createCell(2).setCellValue(25000 + (i % 20) * 17500); row.createCell(3).setCellValue("Biaya usaha periode " + (i + 1)); }
+            sheet.createFreezePane(0, 1); for (int c = 0; c < headers.length; c++) sheet.autoSizeColumn(c); book.write(out);
+        }
     }
 
     static void create(File output) throws IOException {

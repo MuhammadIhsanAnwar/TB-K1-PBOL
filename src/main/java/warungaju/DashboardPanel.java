@@ -1,6 +1,9 @@
 package warungaju;
 
 import java.awt.*;
+import java.io.File;
+import java.io.IOException;
+import java.util.ArrayList;
 import javax.swing.*;
 
 public class DashboardPanel extends JPanel {
@@ -17,13 +20,16 @@ public class DashboardPanel extends JPanel {
         double in = f.laporan.pemasukan();
         double out = f.laporan.pengeluaran();
         WorkspaceData.CashFlowSettings cashFlow = f.workspace.cashFlow;
+        double actualIncome = DataUsaha.pemasukanBulananRata(f.transaksi);
+        double actualExpense = DataUsaha.pengeluaranBulananRata(f.transaksi);
         double saldoProyeksi = new PrediksiArusKas(cashFlow.startingBalance,
-            cashFlow.monthlyIncome, cashFlow.monthlyExpenses, 3).hitung();
+            actualIncome > 0 ? actualIncome : cashFlow.monthlyIncome,
+            actualExpense > 0 ? actualExpense : cashFlow.monthlyExpenses, 3).hitung();
         
         JPanel cards = new JPanel(new GridLayout(1, 4, 18, 0));
         cards.setOpaque(false);
         cards.add(UI.card("Pemasukan tercatat", UI.money(in), UI.GREEN, () -> f.showPage("Transaksi")));
-        cards.add(UI.card("Pengeluaran tercatat", UI.money(out), UI.RED, () -> f.showPage("Transaksi")));
+        cards.add(UI.card("Pengeluaran tercatat", UI.money(out), UI.RED, () -> f.showPage("Pengeluaran")));
         cards.add(UI.card("Selisih pemasukan", UI.money(in - out), UI.AMBER, () -> f.showPage("Simulasi Bisnis")));
         cards.add(UI.card("Perkiraan saldo 3 bulan", UI.money(saldoProyeksi), UI.ACCENT, () -> f.showPage("Prediksi Arus Kas")));
         
@@ -49,6 +55,11 @@ public class DashboardPanel extends JPanel {
         shortcuts.add(shortcut("Catat transaksi", "Transaksi", f));
         shortcuts.add(shortcut("Kelola produk", "Produk dan HPP", f));
         shortcuts.add(shortcut("Buat simulasi", "Simulasi Bisnis", f));
+        JButton excel = UI.secondaryButton("Ekspor Excel");
+        JButton pdf = UI.secondaryButton("Ekspor PDF");
+        excel.addActionListener(e -> export(false, f, in, out, saldoProyeksi));
+        pdf.addActionListener(e -> export(true, f, in, out, saldoProyeksi));
+        shortcuts.add(excel); shortcuts.add(pdf);
         activity.add(shortcuts, BorderLayout.SOUTH);
         info.add(activity, BorderLayout.CENTER);
         
@@ -60,5 +71,15 @@ public class DashboardPanel extends JPanel {
         JButton button = UI.secondaryButton(label);
         button.addActionListener(e -> frame.showPage(page));
         return button;
+    }
+
+    private void export(boolean pdf, MainFrame frame, double income, double expense, double forecast) {
+        JFileChooser chooser = new JFileChooser(); if (chooser.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) return;
+        File file = new File(chooser.getSelectedFile().getAbsolutePath() + (pdf ? ".pdf" : ".xlsx"));
+        java.util.List<Object[]> rows = new ArrayList<>();
+        rows.add(new Object[]{"Pemasukan tercatat", income}); rows.add(new Object[]{"Pengeluaran tercatat", expense});
+        rows.add(new Object[]{"Selisih pemasukan", income - expense}); rows.add(new Object[]{"Perkiraan saldo 3 bulan", forecast}); rows.add(new Object[]{"Jumlah transaksi", frame.transaksi.size()});
+        try { if (pdf) DataExportService.pdf(file, "Dashboard", new String[]{"Ringkasan", "Nilai"}, rows); else DataExportService.excel(file, "Dashboard", new String[]{"Ringkasan", "Nilai"}, rows); JOptionPane.showMessageDialog(this, "Ringkasan berhasil diekspor."); }
+        catch (IOException ex) { JOptionPane.showMessageDialog(this, "Ekspor gagal: " + ex.getMessage(), "Ekspor", JOptionPane.ERROR_MESSAGE); }
     }
 }

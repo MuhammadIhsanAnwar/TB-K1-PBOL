@@ -70,8 +70,9 @@ public class MainFrame extends JFrame {
         root.add(sidebar(), BorderLayout.WEST);
 
         content.addPage("Dashboard", new DashboardPanel(this));
-        content.addPage("Transaksi", new TransaksiPanel(this));
         content.addPage("Produk dan HPP", new ProdukPanel(this));
+        content.addPage("Transaksi", new TransaksiPanel(this));
+        content.addPage("Pengeluaran", new PengeluaranPanel(this));
         content.addPage("Simulasi Bisnis", new SimulasiPanel(this));
         content.addPage("Prediksi Arus Kas", new ArusKasPanel(this));
         content.addPage("Laporan Keuangan", new LaporanPanel(this));
@@ -145,7 +146,7 @@ public class MainFrame extends JFrame {
         section.setAlignmentX(Component.LEFT_ALIGNMENT);
         p.add(section);
 
-        String[] menus = {"Dashboard", "Transaksi", "Produk dan HPP", "Simulasi Bisnis",
+        String[] menus = {"Dashboard", "Produk dan HPP", "Transaksi", "Pengeluaran", "Simulasi Bisnis",
             "Prediksi Arus Kas", "Laporan Keuangan"};
 
         for (final String menu : menus) {
@@ -166,8 +167,9 @@ public class MainFrame extends JFrame {
     public void refresh() {
         content.clearPages();
         content.addPage("Dashboard", new DashboardPanel(this));
-        content.addPage("Transaksi", new TransaksiPanel(this));
         content.addPage("Produk dan HPP", new ProdukPanel(this));
+        content.addPage("Transaksi", new TransaksiPanel(this));
+        content.addPage("Pengeluaran", new PengeluaranPanel(this));
         content.addPage("Simulasi Bisnis", new SimulasiPanel(this));
         content.addPage("Prediksi Arus Kas", new ArusKasPanel(this));
         content.addPage("Laporan Keuangan", new LaporanPanel(this));

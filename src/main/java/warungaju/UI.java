@@ -14,6 +14,8 @@ import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.JTableHeader;
+import javax.swing.table.TableModel;
+import javax.swing.table.TableRowSorter;
 
 /**
  * Pusat styling aplikasi dengan palet putih, cokelat hangat, dan merah bata.
@@ -765,6 +767,7 @@ class UI {
         table.setSelectionBackground(GLASS_ACTIVE);
         table.setSelectionForeground(TEXT_LIGHT);
         table.setFillsViewportHeight(true);
+        table.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
         table.setBackground(GLASS_LIGHT);
         table.setDefaultRenderer(Object.class, new StripeRenderer());
         JTableHeader header = table.getTableHeader();
@@ -777,7 +780,77 @@ class UI {
     }
 
     static JScrollPane scrollPane(JTable table) {
-        return new RoundedScrollPane(table);
+        JScrollPane pane = new RoundedScrollPane(table);
+        pane.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_AS_NEEDED);
+        pane.setVerticalScrollBarPolicy(JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED);
+        return pane;
+    }
+
+    /** Tabel dengan scroll dua arah, pilihan jumlah baris, dan navigasi halaman. */
+    static JPanel paginatedTable(JTable table) {
+        PagedTable state = new PagedTable(table);
+        table.putClientProperty("warungaju.pagedTable", state);
+        JPanel panel = new JPanel(new BorderLayout(0, 8));
+        panel.setOpaque(false);
+        panel.add(scrollPane(table), BorderLayout.CENTER);
+        panel.add(state.controls(), BorderLayout.SOUTH);
+        return panel;
+    }
+
+    static void setTableFilter(JTable table, RowFilter<TableModel, Integer> filter) {
+        Object state = table.getClientProperty("warungaju.pagedTable");
+        if (state instanceof PagedTable) ((PagedTable) state).setFilter(filter);
+        else if (table.getRowSorter() instanceof TableRowSorter)
+            ((TableRowSorter<TableModel>) table.getRowSorter()).setRowFilter(filter);
+    }
+
+    private static final class PagedTable {
+        private final JTable table;
+        private final TableRowSorter<TableModel> sorter;
+        private final JComboBox<Integer> pageSize = new JComboBox<>(new Integer[]{10, 25, 50, 100});
+        private final JButton previous = secondaryButton("Sebelumnya");
+        private final JButton next = secondaryButton("Berikutnya");
+        private final JLabel info = new JLabel();
+        private RowFilter<TableModel, Integer> base;
+        private int page;
+
+        @SuppressWarnings("unchecked")
+        PagedTable(JTable table) {
+            this.table = table;
+            if (table.getRowSorter() instanceof TableRowSorter) sorter = (TableRowSorter<TableModel>) table.getRowSorter();
+            else { sorter = new TableRowSorter<>(table.getModel()); table.setRowSorter(sorter); }
+            pageSize.setSelectedItem(25);
+            pageSize.addActionListener(e -> { page = 0; apply(); });
+            previous.addActionListener(e -> { if (page > 0) { page--; apply(); } });
+            next.addActionListener(e -> { page++; apply(); });
+            table.getModel().addTableModelListener(e -> SwingUtilities.invokeLater(this::apply));
+            apply();
+        }
+
+        JPanel controls() {
+            JPanel bar = new JPanel(new BorderLayout()); bar.setOpaque(false);
+            JPanel left = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0)); left.setOpaque(false);
+            left.add(new JLabel("Tampilkan:")); left.add(pageSize); left.add(new JLabel("baris"));
+            JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0)); right.setOpaque(false);
+            right.add(info); right.add(previous); right.add(next); bar.add(left, BorderLayout.WEST); bar.add(right, BorderLayout.EAST); return bar;
+        }
+
+        void setFilter(RowFilter<TableModel, Integer> value) { base = value; page = 0; apply(); }
+        void apply() {
+            sorter.setRowFilter(base);
+            int count = sorter.getViewRowCount(), size = (Integer) pageSize.getSelectedItem();
+            int totalPages = Math.max(1, (count + size - 1) / size);
+            if (page >= totalPages) page = totalPages - 1;
+            final int start = page * size, end = start + size;
+            RowFilter<TableModel, Integer> pageFilter = new RowFilter<TableModel, Integer>() {
+                @Override public boolean include(Entry<? extends TableModel, ? extends Integer> entry) {
+                    int modelRow = entry.getIdentifier(); return modelRow >= start && modelRow < end;
+                }
+            };
+            sorter.setRowFilter(base == null ? pageFilter : RowFilter.andFilter(java.util.Arrays.asList(base, pageFilter)));
+            info.setText(count == 0 ? "Tidak ada data" : "Halaman " + (page + 1) + " dari " + totalPages + " (" + count + " data)");
+            previous.setEnabled(page > 0); next.setEnabled(page + 1 < totalPages);
+        }
     }
 
     /** JScrollPane yang isinya dipotong mengikuti sudut membulat. */

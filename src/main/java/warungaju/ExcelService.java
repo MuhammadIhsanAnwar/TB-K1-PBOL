@@ -9,6 +9,8 @@ import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 
 public class ExcelService {
     private static final String[] HEADERS={"Tanggal Transaksi","Nama Produk","Jumlah Terjual","Harga Jual/Unit","Total Penjualan","HPP/Unit","Total HPP","Keterangan"};
+    private static final String[] PRODUCT_HEADERS={"Nama Produk", "Total Biaya Produksi", "Jumlah Diproduksi", "Harga Jual/Unit", "Stok Awal"};
+    private static final String[] EXPENSE_HEADERS={"Tanggal Transaksi", "Kategori", "Nominal", "Keterangan"};
     public void buatTemplate(File file) throws IOException {
         try (Workbook book = new XSSFWorkbook();
              OutputStream out = new FileOutputStream(file)) {
@@ -67,6 +69,57 @@ public class ExcelService {
         }
         return result;
     }
+    public void buatTemplateProduk(File file) throws IOException {
+        try (Workbook book = new XSSFWorkbook(); OutputStream out = new FileOutputStream(file)) {
+            Sheet sheet = book.createSheet("Produk dan HPP");
+            writeHeader(book, sheet, PRODUCT_HEADERS);
+            Sheet guide = book.createSheet("Petunjuk");
+            guide.createRow(0).createCell(0).setCellValue("Isi produk mulai baris 2. HPP dihitung otomatis: total biaya produksi / jumlah diproduksi.");
+            guide.autoSizeColumn(0); book.write(out);
+        }
+    }
+    public List<Produk> imporProduk(File file) throws IOException {
+        List<Produk> result = new ArrayList<>(); Set<String> names = new HashSet<>();
+        try (Workbook book = WorkbookFactory.create(file)) {
+            Sheet sheet = book.getSheetAt(0);
+            for (int r = 1; r <= sheet.getLastRowNum(); r++) {
+                Row row = sheet.getRow(r); if (row == null || row.getCell(0) == null) continue;
+                String name = cell(row, 0);
+                double cost = nonNegativeMoney(row, 1, "Total biaya produksi", r + 1);
+                int quantity = integerCell(row, 2, r + 1);
+                double price = positiveMoney(row, 3, "Harga jual/unit", r + 1);
+                int stock = integerCell(row, 4, r + 1);
+                if (name.isEmpty() || !names.add(name.toLowerCase(Locale.ROOT)))
+                    throw new IOException("Nama produk kosong atau duplikat pada baris " + (r + 1));
+                try { result.add(new Produk(name, cost, price, stock, quantity)); }
+                catch (ValidasiException ex) { throw new IOException("Data produk tidak valid pada baris " + (r + 1) + ": " + ex.getMessage()); }
+            }
+        }
+        return result;
+    }
+    public void buatTemplatePengeluaran(File file) throws IOException {
+        try (Workbook book = new XSSFWorkbook(); OutputStream out = new FileOutputStream(file)) {
+            Sheet sheet = book.createSheet("Pengeluaran"); writeHeader(book, sheet, EXPENSE_HEADERS);
+            Sheet guide = book.createSheet("Petunjuk");
+            guide.createRow(0).createCell(0).setCellValue("Isi pengeluaran mulai baris 2. Tanggal wajib yyyy-MM-dd dan nominal harus lebih dari 0.");
+            guide.autoSizeColumn(0); book.write(out);
+        }
+    }
+    public List<Transaksi> imporPengeluaran(File file) throws IOException {
+        List<Transaksi> result = new ArrayList<>();
+        try (Workbook book = WorkbookFactory.create(file)) {
+            Sheet sheet = book.getSheetAt(0);
+            for (int r = 1; r <= sheet.getLastRowNum(); r++) {
+                Row row = sheet.getRow(r); if (row == null || row.getCell(0) == null) continue;
+                String date = dateCell(row.getCell(0)), category = cell(row, 1);
+                double amount = positiveMoney(row, 2, "Nominal", r + 1);
+                if (date.isEmpty() || category.isEmpty()) throw new IOException("Data pengeluaran tidak valid pada baris " + (r + 1));
+                try { result.add(new Transaksi(LocalDate.parse(date), Transaksi.PENGELUARAN, category, amount, cell(row, 3))); }
+                catch (RuntimeException ex) { throw new IOException("Data pengeluaran tidak valid pada baris " + (r + 1) + ": " + ex.getMessage()); }
+            }
+        }
+        return result;
+    }
     /** Membuat workbook ringkasan yang sama dengan angka di menu Laporan Keuangan. */
     public void eksporLaporan(File file, List<Laporan> laporan) throws IOException {
         try (Workbook book = new XSSFWorkbook(); OutputStream out = new FileOutputStream(file)) {
@@ -101,6 +154,13 @@ public class ExcelService {
         if (cell == null) return "";
         DataFormatter formatter = new DataFormatter(Locale.ROOT);
         return formatter.formatCellValue(cell).trim();
+    }
+    private void writeHeader(Workbook book, Sheet sheet, String[] headers) {
+        CellStyle style = book.createCellStyle(); style.setFillForegroundColor(IndexedColors.DARK_RED.getIndex()); style.setFillPattern(FillPatternType.SOLID_FOREGROUND);
+        Font font = book.createFont(); font.setBold(true); font.setColor(IndexedColors.WHITE.getIndex()); style.setFont(font);
+        Row row = sheet.createRow(0);
+        for (int i = 0; i < headers.length; i++) { Cell cell = row.createCell(i); cell.setCellValue(headers[i]); cell.setCellStyle(style); sheet.autoSizeColumn(i); }
+        sheet.createFreezePane(0, 1);
     }
     private String dateCell(Cell cell) {
         if (cell == null) return "";

@@ -1,6 +1,9 @@
 package warungaju;
 
 import java.awt.*;
+import java.io.File;
+import java.io.IOException;
+import java.util.ArrayList;
 import javax.swing.*;
 
 public class SimulasiPanel extends JPanel {
@@ -19,12 +22,14 @@ public class SimulasiPanel extends JPanel {
         g.insets = new Insets(9, 10, 9, 10);
         
         WorkspaceData.SimulationSettings saved = f.workspace.simulation;
-        JTextField bahan = UI.input(String.valueOf(saved.ingredientPrice));
+        double actualCost = DataUsaha.rataHppUnit(f.produk);
+        double actualPrice = DataUsaha.rataHargaJualUnit(f.produk);
+        JTextField bahan = UI.input(String.valueOf(actualCost > 0 ? actualCost : saved.ingredientPrice));
         JTextField karyawan = UI.input(String.valueOf(saved.employeeCount));
         JTextField gaji = UI.input(String.valueOf(saved.salaryPerEmployee));
         JTextField jam = UI.input(String.valueOf(saved.operatingHours));
         JTextField target = UI.input(String.valueOf(saved.monthlySalesTarget));
-        JTextField harga = UI.input(String.valueOf(saved.sellingPrice));
+        JTextField harga = UI.input(String.valueOf(actualPrice > 0 ? actualPrice : saved.sellingPrice));
         
         UI.field(form, g, "Harga bahan baku / unit", bahan, 0);
         UI.field(form, g, "Jumlah karyawan", karyawan, 1);
@@ -34,7 +39,11 @@ public class SimulasiPanel extends JPanel {
         UI.field(form, g, "Harga jual / unit", harga, 5);
         
         JButton run = UI.button("Simulasikan");
+        JButton exportExcel = UI.secondaryButton("Ekspor Excel");
+        JButton exportPdf = UI.secondaryButton("Ekspor PDF");
         UI.field(form, g, "", run, 6);
+        UI.field(form, g, "", exportExcel, 7);
+        UI.field(form, g, "", exportPdf, 8);
         
         JPanel box = UI.glassPanel();
         box.setBorder(BorderFactory.createEmptyBorder(24, 24, 24, 24));
@@ -85,5 +94,18 @@ public class SimulasiPanel extends JPanel {
                 JOptionPane.showMessageDialog(this, "Semua variabel harus berupa angka.", "Validasi", JOptionPane.WARNING_MESSAGE);
             }
         });
+        exportExcel.addActionListener(e -> export(false, saved));
+        exportPdf.addActionListener(e -> export(true, saved));
+    }
+
+    private void export(boolean pdf, WorkspaceData.SimulationSettings saved) {
+        JFileChooser chooser = new JFileChooser(); if (chooser.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) return;
+        File file = new File(chooser.getSelectedFile().getAbsolutePath() + (pdf ? ".pdf" : ".xlsx"));
+        java.util.List<Object[]> rows = new ArrayList<>();
+        rows.add(new Object[]{"Harga bahan/unit", saved.ingredientPrice}); rows.add(new Object[]{"Jumlah karyawan", saved.employeeCount});
+        rows.add(new Object[]{"Gaji/karyawan", saved.salaryPerEmployee}); rows.add(new Object[]{"Jam operasional/bulan", saved.operatingHours});
+        rows.add(new Object[]{"Target penjualan/bulan", saved.monthlySalesTarget}); rows.add(new Object[]{"Harga jual/unit", saved.sellingPrice});
+        try { if (pdf) DataExportService.pdf(file, "Simulasi Bisnis", new String[]{"Komponen", "Nilai"}, rows); else DataExportService.excel(file, "Simulasi Bisnis", new String[]{"Komponen", "Nilai"}, rows); JOptionPane.showMessageDialog(this, "Simulasi berhasil diekspor."); }
+        catch (IOException ex) { JOptionPane.showMessageDialog(this, "Ekspor gagal: " + ex.getMessage(), "Ekspor", JOptionPane.ERROR_MESSAGE); }
     }
 }

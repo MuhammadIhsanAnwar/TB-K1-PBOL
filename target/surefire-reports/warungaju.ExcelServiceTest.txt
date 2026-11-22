@@ -1,0 +1,4 @@
+-------------------------------------------------------------------------------
+Test set: warungaju.ExcelServiceTest
+-------------------------------------------------------------------------------
+Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 4.467 s -- in warungaju.ExcelServiceTest
