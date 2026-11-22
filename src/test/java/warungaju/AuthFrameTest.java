@@ -2,6 +2,7 @@ package warungaju;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import org.junit.jupiter.api.Test;
@@ -21,6 +22,14 @@ class AuthFrameTest {
     }
 
     @Test
+    void emailFormatIndicatorUsesRegistrationEmailRules() {
+        assertTrue(AuthFrame.isValidEmail("pemilik+usaha@example.co.id"));
+        assertFalse(AuthFrame.isValidEmail("pemilik.example.com"));
+        assertFalse(AuthFrame.isValidEmail("pemilik@localhost"));
+        assertFalse(AuthFrame.isValidEmail("pemilik..usaha@example.com"));
+    }
+
+    @Test
     void userFacingAuthErrorsDoNotExposeSupabaseDetails() {
         String message = AuthFrame.userFacingErrorMessage(
             new IOException("Supabase mengembalikan HTTP 400: [invalid_credentials] "
@@ -29,5 +38,33 @@ class AuthFrameTest {
         assertEquals("Email atau kata sandi tidak sesuai.", message);
         assertFalse(message.contains("Supabase"));
         assertFalse(message.contains("HTTP"));
+    }
+
+    @Test
+    void registrationEmailDeliveryErrorsAreNotReportedAsInternetProblems() {
+        String message = AuthFrame.userFacingErrorMessage(new IOException(
+            "Supabase mengembalikan HTTP 500: [unexpected_failure] "
+                + "Error sending confirmation email"));
+
+        assertTrue(message.contains("email verifikasi"));
+        assertFalse(message.contains("internet"));
+        assertFalse(message.contains("Supabase"));
+    }
+
+    @Test
+    void serverErrorsAreNotReportedAsInternetProblems() {
+        String message = AuthFrame.userFacingErrorMessage(new IOException(
+            "Supabase mengembalikan HTTP 500: [unexpected_failure] Database error saving new user"));
+
+        assertTrue(message.contains("Layanan pendaftaran"));
+        assertFalse(message.contains("internet"));
+        assertFalse(message.contains("Supabase"));
+    }
+
+    @Test
+    void resetCodeButtonShowsItsCooldown() {
+        assertEquals("Kirim Kode Reset (60 detik)", AuthFrame.resetCodeButtonText(60));
+        assertEquals("Kirim Kode Reset (1 detik)", AuthFrame.resetCodeButtonText(1));
+        assertEquals("Kirim Kode Reset", AuthFrame.resetCodeButtonText(0));
     }
 }

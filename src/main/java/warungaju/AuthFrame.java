@@ -69,6 +69,7 @@ public class AuthFrame extends JFrame {
     private final JTextField verificationCode = UI.input("");
     private final JTextField registerName = UI.input("");
     private final JTextField registerEmail = UI.input("");
+    private final JLabel registerEmailHint = new JLabel("Gunakan format nama@domain.com");
     private final JPasswordField registerPassword = UI.passwordInput();
     private final JPasswordField confirmPassword = UI.passwordInput();
     private final JLabel passwordStrengthLabel = new JLabel(
@@ -92,6 +93,8 @@ public class AuthFrame extends JFrame {
     private String pendingVerificationEmail;
     private JPanel resetPasswordFields;
     private JPanel passwordResetForm;
+    private Timer resetCodeCooldownTimer;
+    private int resetCodeSecondsRemaining;
     private Timer resendCooldownTimer;
     private int resendSecondsRemaining;
     private boolean busy;
@@ -165,6 +168,12 @@ public class AuthFrame extends JFrame {
         registerEmail.setPreferredSize(new Dimension(320, 42));
         registerPassword.setPreferredSize(new Dimension(320, 42));
         confirmPassword.setPreferredSize(new Dimension(320, 42));
+        registerButton.setMaximumSize(new Dimension(Integer.MAX_VALUE,
+            registerButton.getPreferredSize().height));
+        completePasswordResetButton.setMaximumSize(new Dimension(Integer.MAX_VALUE,
+            completePasswordResetButton.getPreferredSize().height));
+        registerEmailHint.setFont(new Font(UI.FONT, Font.PLAIN, 11));
+        registerEmailHint.setForeground(UI.TEXT_MUTED);
         cardPanel.setOpaque(false);
         cardPanel.add(loginPanel(), "login");
         cardPanel.add(passwordResetPanel(), "password-reset");
@@ -235,6 +244,22 @@ public class AuthFrame extends JFrame {
                 updatePasswordStrength();
             }
         });
+        registerEmail.getDocument().addDocumentListener(new DocumentListener() {
+            @Override
+            public void insertUpdate(DocumentEvent event) {
+                updateEmailFormatIndicator();
+            }
+
+            @Override
+            public void removeUpdate(DocumentEvent event) {
+                updateEmailFormatIndicator();
+            }
+
+            @Override
+            public void changedUpdate(DocumentEvent event) {
+                updateEmailFormatIndicator();
+            }
+        });
     }
 
     private JPanel loginPanel() {
@@ -302,12 +327,12 @@ public class AuthFrame extends JFrame {
         addFormItem(form, description, 8);
         addFormItem(form, label("Email"), 8);
         addFormItem(form, resetPasswordEmail, 8);
-        JPanel resetActions = new JPanel(new GridLayout(1, 2, 8, 0));
+        JPanel resetActions = new JPanel(new GridLayout(2, 1, 0, 8));
         resetActions.setOpaque(false);
         resetActions.setAlignmentX(Component.LEFT_ALIGNMENT);
         resetActions.setMaximumSize(new Dimension(Integer.MAX_VALUE,
-            Math.max(sendPasswordResetButton.getPreferredSize().height,
-                cancelPasswordResetButton.getPreferredSize().height)));
+            sendPasswordResetButton.getPreferredSize().height
+                + cancelPasswordResetButton.getPreferredSize().height + 8));
         resetActions.add(sendPasswordResetButton);
         resetActions.add(cancelPasswordResetButton);
         addFormItem(form, resetActions, 8);
@@ -335,19 +360,14 @@ public class AuthFrame extends JFrame {
         addFormItem(form, registerName, 6);
         addFormItem(form, label("Email"), 6);
         addFormItem(form, registerEmail, 6);
+        addFormItem(form, registerEmailHint, 4);
         addFormItem(form, wrappedLabel("Kata sandi (8+ karakter, huruf besar-kecil, angka, simbol)"),
             6);
         addFormItem(form, passwordFieldWithVisibility(registerPassword), 6);
         addFormItem(form, passwordStrengthPanel(), 6);
         addFormItem(form, label("Ulangi kata sandi"), 6);
         addFormItem(form, passwordFieldWithVisibility(confirmPassword), 6);
-        JPanel registerAction = new JPanel(new BorderLayout());
-        registerAction.setOpaque(false);
-        registerAction.setAlignmentX(Component.LEFT_ALIGNMENT);
-        registerAction.setMaximumSize(
-            new Dimension(Integer.MAX_VALUE, registerButton.getPreferredSize().height));
-        registerAction.add(registerButton, BorderLayout.CENTER);
-        addFormItem(form, registerAction, 6);
+        addFormItem(form, registerButton, 6);
         panel.add(form, BorderLayout.CENTER);
         return panel;
     }
@@ -364,7 +384,9 @@ public class AuthFrame extends JFrame {
         toggle.setToolTipText("Tampilkan kata sandi");
         toggle.getAccessibleContext().setAccessibleName("Tampilkan kata sandi");
 
-        Dimension fieldSize = passwordField.getPreferredSize();
+        Dimension fieldSize = new Dimension(passwordField.getPreferredSize());
+        fieldSize.height = Math.max(fieldSize.height, 42);
+        passwordField.setPreferredSize(new Dimension(fieldSize));
         Insets margin = passwordField.getMargin();
         passwordField.setMargin(new Insets(margin.top, margin.left, margin.bottom,
             margin.right + toggle.getPreferredSize().width + 4));
@@ -397,8 +419,9 @@ public class AuthFrame extends JFrame {
             toggle.repaint();
         });
 
+        input.setMinimumSize(new Dimension(0, fieldSize.height));
         input.setMaximumSize(new Dimension(Integer.MAX_VALUE, fieldSize.height));
-        input.setPreferredSize(fieldSize);
+        input.setPreferredSize(new Dimension(fieldSize));
         return input;
     }
 
@@ -500,6 +523,20 @@ public class AuthFrame extends JFrame {
         }
     }
 
+    private void updateEmailFormatIndicator() {
+        String email = registerEmail.getText().trim();
+        if (email.isEmpty()) {
+            registerEmailHint.setText("Gunakan format nama@domain.com");
+            registerEmailHint.setForeground(UI.TEXT_MUTED);
+        } else if (isValidEmail(email)) {
+            registerEmailHint.setText("Format email sesuai");
+            registerEmailHint.setForeground(UI.GREEN);
+        } else {
+            registerEmailHint.setText("Format email belum sesuai, contoh: nama@domain.com");
+            registerEmailHint.setForeground(UI.RED);
+        }
+    }
+
     private JLabel label(String text) {
         JLabel label = new JLabel(text);
         label.setForeground(UI.TEXT_LIGHT);
@@ -596,7 +633,7 @@ public class AuthFrame extends JFrame {
                                 + "folder spam, atau kirim ulang kode verifikasi.",
                             "Pendaftaran belum terkonfirmasi", JOptionPane.WARNING_MESSAGE);
                     } else {
-                        showError(cause);
+                        showSignupError(cause, email);
                     }
                 }
             }
@@ -604,6 +641,7 @@ public class AuthFrame extends JFrame {
     }
 
     private void sendPasswordReset() {
+        if (busy || resetCodeSecondsRemaining > 0) return;
         final String email = resetPasswordEmail.getText().trim();
         if (!isValidEmail(email)) {
             JOptionPane.showMessageDialog(this, "Masukkan format email akun yang valid.",
@@ -629,6 +667,7 @@ public class AuthFrame extends JFrame {
                             resetPasswordMessage);
                         passwordResetForm.add(resetPasswordFields, messageIndex);
                     }
+                    startResetCodeCooldown();
                     resetPasswordMessage.setText("<html><div style='text-align:center'>"
                         + "Jika alamat email terdaftar, periksa kotak masuk dan folder spam "
                         + "untuk kode pemulihan 6 angka. Jika belum diterima, coba lagi "
@@ -802,6 +841,33 @@ public class AuthFrame extends JFrame {
         resendVerificationButton.setEnabled(!busy && resendSecondsRemaining == 0);
     }
 
+    private void startResetCodeCooldown() {
+        if (resetCodeCooldownTimer != null) {
+            resetCodeCooldownTimer.stop();
+        }
+        resetCodeSecondsRemaining = 60;
+        updateResetCodeButton();
+        resetCodeCooldownTimer = new Timer(1000, event -> {
+            resetCodeSecondsRemaining--;
+            updateResetCodeButton();
+            if (resetCodeSecondsRemaining <= 0) {
+                resetCodeCooldownTimer.stop();
+            }
+        });
+        resetCodeCooldownTimer.start();
+    }
+
+    private void updateResetCodeButton() {
+        sendPasswordResetButton.setText(resetCodeButtonText(resetCodeSecondsRemaining));
+        sendPasswordResetButton.setEnabled(!busy && resetCodeSecondsRemaining == 0);
+    }
+
+    static String resetCodeButtonText(int secondsRemaining) {
+        return secondsRemaining > 0
+            ? "Kirim Kode Reset (" + secondsRemaining + " detik)"
+            : "Kirim Kode Reset";
+    }
+
     private void showPasswordReset() {
         resetPasswordEmail.setText("");
         resetPasswordCode.setText("");
@@ -819,7 +885,7 @@ public class AuthFrame extends JFrame {
         cardPanel.repaint();
     }
 
-    private static boolean isValidEmail(String email) {
+    static boolean isValidEmail(String email) {
         if (email == null || email.length() > 254 || !email.matches(EMAIL_PATTERN)
                 || email.indexOf("..") >= 0) {
             return false;
@@ -868,11 +934,15 @@ public class AuthFrame extends JFrame {
         for (Throwable cause = error; cause != null; cause = cause.getCause()) {
             if (cause instanceof java.net.SocketTimeoutException) return true;
             String message = cause.getMessage();
-            if (message != null && (message.contains("HTTP 504")
-                    || message.toLowerCase(java.util.Locale.ROOT).contains("gateway timeout")
-                    || message.toLowerCase(java.util.Locale.ROOT)
-                        .contains("melewati batas waktu saat mendaftar"))) {
-                return true;
+            if (message != null) {
+                String normalized = message.toLowerCase(java.util.Locale.ROOT);
+                if (message.contains("HTTP 504") || normalized.contains("gateway timeout")
+                        || normalized.contains("melewati batas waktu saat mendaftar")
+                        || normalized.contains("error sending confirmation email")
+                        || normalized.contains("failed to send confirmation email")
+                        || normalized.contains("unable to send confirmation email")) {
+                    return true;
+                }
             }
         }
         return false;
@@ -922,7 +992,7 @@ public class AuthFrame extends JFrame {
         loginButton.setEnabled(!busy);
         registerButton.setEnabled(!busy);
         forgotPasswordButton.setEnabled(!busy);
-        sendPasswordResetButton.setEnabled(!busy);
+        updateResetCodeButton();
         completePasswordResetButton.setEnabled(!busy);
         cancelPasswordResetButton.setEnabled(!busy);
         verifySignupButton.setEnabled(!busy);
@@ -938,6 +1008,22 @@ public class AuthFrame extends JFrame {
         setBusy(false);
         JOptionPane.showMessageDialog(this, userFacingErrorMessage(error), "Permintaan gagal",
             JOptionPane.ERROR_MESSAGE);
+    }
+
+    private void showSignupError(Throwable error, String email) {
+        setBusy(false);
+        Object[] options = {"Masukkan OTP", "Tutup"};
+        String message = userFacingErrorMessage(error)
+            + "\n\nJika OTP sudah masuk ke email ini, pilih Masukkan OTP untuk melanjutkan "
+            + "verifikasi tanpa mendaftar ulang.";
+        int choice = JOptionPane.showOptionDialog(this, message, "Pendaftaran belum terkonfirmasi",
+            JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE, null, options, options[0]);
+        if (choice == 0) {
+            showVerification(email);
+            verificationMessage.setText("<html><div style='text-align:center'>"
+                + "Masukkan kode OTP yang dikirim ke <b>" + email
+                + "</b>. Gunakan kode terbaru yang diterima.</div></html>");
+        }
     }
 
     static String userFacingErrorMessage(Throwable error) {
@@ -970,6 +1056,17 @@ public class AuthFrame extends JFrame {
                 || normalized.contains("user_already_exists")) {
             return "Email sudah terdaftar. Silakan masuk atau gunakan Lupa kata sandi.";
         }
+        if (normalized.contains("error sending confirmation email")
+                || normalized.contains("failed to send confirmation email")
+                || normalized.contains("unable to send confirmation email")) {
+            return "Layanan email verifikasi sedang bermasalah. Coba lagi beberapa saat atau "
+                + "hubungi administrator.";
+        }
+        if (normalized.contains("database error saving new user")
+                || normalized.contains("database error creating new user")) {
+            return "Layanan pendaftaran sedang bermasalah. Coba lagi beberapa saat atau "
+                + "hubungi administrator.";
+        }
         if ((normalized.contains("otp") || normalized.contains("token"))
                 && (normalized.contains("invalid") || normalized.contains("expired"))) {
             return "Kode tidak valid atau sudah kedaluwarsa. Periksa kode dan coba lagi.";
@@ -981,6 +1078,13 @@ public class AuthFrame extends JFrame {
         if (timedOut || normalized.contains("timeout") || normalized.contains("timed out")
                 || normalized.contains("melewati batas waktu")) {
             return "Koneksi sedang lambat. Periksa internet dan coba lagi beberapa saat.";
+        }
+        if (normalized.contains("supabase mengembalikan http 5")) {
+            return "Layanan pendaftaran sedang bermasalah. Coba lagi beberapa saat atau "
+                + "hubungi administrator.";
+        }
+        if (normalized.contains("supabase mengembalikan http")) {
+            return "Permintaan tidak dapat diproses. Periksa kembali data dan coba lagi.";
         }
         return "Terjadi kendala saat memproses permintaan. Periksa koneksi internet dan "
             + "coba lagi. Jika masalah berlanjut, hubungi administrator.";

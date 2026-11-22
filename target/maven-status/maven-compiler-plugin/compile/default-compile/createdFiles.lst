@@ -47,8 +47,11 @@ warungaju\ProdukPanel$2.class
 warungaju\LaporanArusKas.class
 warungaju\AdminFrame$4.class
 warungaju\AuthFrame$6.class
+warungaju\AuthFrame$PasswordEyeIcon.class
 warungaju\AuthFrame$9.class
+warungaju\AuthFrame$11.class
 warungaju\MainFrame.class
+warungaju\AuthFrame$12.class
 warungaju\AuthFrame$3.class
 warungaju\AdminFrame$RowNumberRenderer.class
 warungaju\UI$OutlineButton.class
@@ -81,4 +84,5 @@ warungaju\WorkspaceData.class
 warungaju\SimulasiPanel.class
 warungaju\SimulasiBisnis$Result.class
 warungaju\StartupFrame.class
+warungaju\AdminFrame$5.class
 warungaju\SupabaseJdbcServer$AuthenticatedWork.class
