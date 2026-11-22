@@ -104,7 +104,8 @@ public class ExcelService {
     }
     private String dateCell(Cell cell) {
         if (cell == null) return "";
-        if (cell.getCellType() == CellType.NUMERIC && DateUtil.isCellDateFormatted(cell)) {
+        if (cell.getCellType() == CellType.NUMERIC
+                && (DateUtil.isCellDateFormatted(cell) || cell.getNumericCellValue() < 100000D)) {
             return cell.getLocalDateTimeCellValue().toLocalDate().toString();
         }
         return new DataFormatter(Locale.ROOT).formatCellValue(cell).trim();
@@ -127,6 +128,10 @@ public class ExcelService {
         return value;
     }
     private double number(Row row, int column, String label, int displayRow) throws IOException {
+        Cell raw = row.getCell(column);
+        if (raw != null && raw.getCellType() == CellType.NUMERIC) {
+            return raw.getNumericCellValue();
+        }
         String text = cell(row, column).replace("Rp", "").replace("rp", "").replace(" ", "")
             .replace(".", "").replace(",", ".");
         try { return Double.parseDouble(text); }
