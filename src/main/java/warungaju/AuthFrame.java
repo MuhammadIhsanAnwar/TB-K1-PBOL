@@ -81,8 +81,8 @@ public class AuthFrame extends JFrame {
     private final JButton showRegisterButton = UI.secondaryButton("Daftar");
     private final JButton forgotPasswordButton = UI.secondaryButton("Lupa kata sandi?");
     private final JButton sendPasswordResetButton = UI.button("Kirim Kode Reset");
-    private final JButton completePasswordResetButton =
-        UI.button("Verifikasi Kode dan Ubah Kata Sandi");
+    private final JButton verifyPasswordResetCodeButton = UI.button("Verifikasi Kode");
+    private final JButton completePasswordResetButton = UI.button("Ubah Kata Sandi");
     private final JButton cancelPasswordResetButton = UI.secondaryButton("Kembali ke Masuk");
     private final JButton verifySignupButton = UI.button("Verifikasi Email");
     private final JButton resendVerificationButton = UI.secondaryButton("Kirim ulang email");
@@ -91,6 +91,8 @@ public class AuthFrame extends JFrame {
     private final JLabel verificationMessage = new JLabel("", JLabel.CENTER);
     private final JLabel resetPasswordMessage = new JLabel("", JLabel.CENTER);
     private String pendingVerificationEmail;
+    private AuthSession pendingPasswordResetSession;
+    private JPanel resetPasswordCodeFields;
     private JPanel resetPasswordFields;
     private JPanel passwordResetForm;
     private Timer resetCodeCooldownTimer;
@@ -221,6 +223,7 @@ public class AuthFrame extends JFrame {
         registerButton.addActionListener(event -> signUp());
         forgotPasswordButton.addActionListener(event -> showPasswordReset());
         sendPasswordResetButton.addActionListener(event -> sendPasswordReset());
+        verifyPasswordResetCodeButton.addActionListener(event -> verifyPasswordResetCode());
         completePasswordResetButton.addActionListener(event -> completePasswordReset());
         cancelPasswordResetButton.addActionListener(event -> showLogin());
         verifySignupButton.addActionListener(event -> verifySignup());
@@ -336,9 +339,13 @@ public class AuthFrame extends JFrame {
         resetActions.add(sendPasswordResetButton);
         resetActions.add(cancelPasswordResetButton);
         addFormItem(form, resetActions, 8);
+        resetPasswordCodeFields = verticalForm();
+        addFormItem(resetPasswordCodeFields, label("Kode 6 angka dari email"), 6);
+        addFormItem(resetPasswordCodeFields, resetPasswordCode, 6);
+        verifyPasswordResetCodeButton.setMaximumSize(new Dimension(Integer.MAX_VALUE,
+            verifyPasswordResetCodeButton.getPreferredSize().height));
+        addFormItem(resetPasswordCodeFields, verifyPasswordResetCodeButton, 6);
         resetPasswordFields = verticalForm();
-        addFormItem(resetPasswordFields, label("Kode 6 angka dari email"), 6);
-        addFormItem(resetPasswordFields, resetPasswordCode, 6);
         addFormItem(resetPasswordFields, wrappedLabel(
             "Kata sandi baru (8+ karakter, huruf besar-kecil, angka, simbol)"), 6);
         addFormItem(resetPasswordFields, resetPasswordNew, 6);
@@ -662,16 +669,61 @@ public class AuthFrame extends JFrame {
                 setBusy(false);
                 try {
                     get();
+                    resetPasswordCode.setText("");
+                    pendingPasswordResetSession = null;
+                    passwordResetForm.remove(resetPasswordFields);
+                    if (resetPasswordCodeFields.getParent() == null) {
+                        int messageIndex = passwordResetForm.getComponentZOrder(
+                            resetPasswordMessage);
+                        passwordResetForm.add(resetPasswordCodeFields, messageIndex);
+                    }
+                    startResetCodeCooldown();
+                    resetPasswordMessage.setText("<html><div style='text-align:center'>"
+                        + "Jika alamat email terdaftar, periksa kotak masuk dan folder spam "
+                        + "untuk kode pemulihan 6 angka. Kolom kata sandi baru akan muncul "
+                        + "setelah kode OTP berhasil diverifikasi.</div></html>");
+                    revalidate();
+                    repaint();
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                    showError(ex);
+                } catch (ExecutionException ex) {
+                    showError(ex.getCause());
+                }
+            }
+        }.execute();
+    }
+
+    private void verifyPasswordResetCode() {
+        final String email = resetPasswordEmail.getText().trim();
+        final String token = resetPasswordCode.getText().trim();
+        if (!isValidEmail(email) || !isSixDigitCode(token)) {
+            JOptionPane.showMessageDialog(this, "Masukkan email valid dan kode OTP 6 angka.",
+                "Verifikasi kode", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        setBusy(true);
+        new SwingWorker<AuthSession, Void>() {
+            @Override
+            protected AuthSession doInBackground() throws Exception {
+                return client.verifyEmailOtp(email, token, "recovery");
+            }
+
+            @Override
+            protected void done() {
+                setBusy(false);
+                try {
+                    pendingPasswordResetSession = get();
+                    resetPasswordCode.setText("");
+                    if (resetPasswordCodeFields.getParent() != null) {
+                        passwordResetForm.remove(resetPasswordCodeFields);
+                    }
                     if (resetPasswordFields.getParent() == null) {
                         int messageIndex = passwordResetForm.getComponentZOrder(
                             resetPasswordMessage);
                         passwordResetForm.add(resetPasswordFields, messageIndex);
                     }
-                    startResetCodeCooldown();
-                    resetPasswordMessage.setText("<html><div style='text-align:center'>"
-                        + "Jika alamat email terdaftar, periksa kotak masuk dan folder spam "
-                        + "untuk kode pemulihan 6 angka. Jika belum diterima, coba lagi "
-                        + "beberapa saat.</div></html>");
+                    resetPasswordMessage.setText("Email terverifikasi. Silakan buat kata sandi baru.");
                     revalidate();
                     repaint();
                 } catch (InterruptedException ex) {
@@ -685,18 +737,19 @@ public class AuthFrame extends JFrame {
     }
 
     private void completePasswordReset() {
-        final String email = resetPasswordEmail.getText().trim();
-        final String token = resetPasswordCode.getText().trim();
+        if (pendingPasswordResetSession == null) {
+            JOptionPane.showMessageDialog(this, "Verifikasi kode OTP terlebih dahulu.");
+            return;
+        }
         char[] enteredPassword = resetPasswordNew.getPassword();
         char[] repeatedPassword = resetPasswordConfirm.getPassword();
         boolean matches = java.util.Arrays.equals(enteredPassword, repeatedPassword);
         java.util.Arrays.fill(repeatedPassword, '\0');
-        if (!isValidEmail(email) || !isSixDigitCode(token)
-                || !isStrongPassword(enteredPassword) || !matches) {
+        if (!isStrongPassword(enteredPassword) || !matches) {
             java.util.Arrays.fill(enteredPassword, '\0');
             JOptionPane.showMessageDialog(this,
-                "Masukkan email valid, kode 6 angka yang benar, dan kata sandi kuat "
-                    + "yang sama pada kedua kolom.");
+                "Kata sandi harus memiliki minimal 8 karakter, huruf besar, huruf kecil, angka, "
+                    + "dan simbol; konfirmasi juga harus sama.");
             return;
         }
         final String newPassword = new String(enteredPassword);
@@ -705,8 +758,7 @@ public class AuthFrame extends JFrame {
         new SwingWorker<Void, Void>() {
             @Override
             protected Void doInBackground() throws Exception {
-                AuthSession session = client.verifyEmailOtp(email, token, "recovery");
-                client.changePassword(session, newPassword);
+                client.changePassword(pendingPasswordResetSession, newPassword);
                 return null;
             }
 
@@ -718,6 +770,8 @@ public class AuthFrame extends JFrame {
                     resetPasswordCode.setText("");
                     resetPasswordNew.setText("");
                     resetPasswordConfirm.setText("");
+                    pendingPasswordResetSession = null;
+                    passwordResetForm.remove(resetPasswordCodeFields);
                     passwordResetForm.remove(resetPasswordFields);
                     resetPasswordMessage.setText("Kata sandi berhasil diubah. Silakan masuk.");
                     revalidate();
@@ -745,7 +799,7 @@ public class AuthFrame extends JFrame {
         new SwingWorker<AuthSession, Void>() {
             @Override
             protected AuthSession doInBackground() throws Exception {
-                return client.verifyEmailOtp(pendingVerificationEmail, token, "signup");
+                return client.verifyEmailOtp(pendingVerificationEmail, token, "email");
             }
 
             @Override
@@ -804,6 +858,7 @@ public class AuthFrame extends JFrame {
     }
 
     private void showLogin() {
+        pendingPasswordResetSession = null;
         stopResendCooldown();
         showCard("login");
         tabs.setVisible(true);
@@ -873,6 +928,8 @@ public class AuthFrame extends JFrame {
         resetPasswordCode.setText("");
         resetPasswordNew.setText("");
         resetPasswordConfirm.setText("");
+        pendingPasswordResetSession = null;
+        passwordResetForm.remove(resetPasswordCodeFields);
         passwordResetForm.remove(resetPasswordFields);
         resetPasswordMessage.setText("");
         showCard("password-reset");
@@ -933,6 +990,10 @@ public class AuthFrame extends JFrame {
     private static boolean registrationMayHaveCompleted(Throwable error) {
         for (Throwable cause = error; cause != null; cause = cause.getCause()) {
             if (cause instanceof java.net.SocketTimeoutException) return true;
+            if (cause instanceof SupabaseClient.SupabaseApiException
+                    && ((SupabaseClient.SupabaseApiException) cause).getHttpStatus() >= 500) {
+                return true;
+            }
             String message = cause.getMessage();
             if (message != null) {
                 String normalized = message.toLowerCase(java.util.Locale.ROOT);
@@ -993,6 +1054,7 @@ public class AuthFrame extends JFrame {
         registerButton.setEnabled(!busy);
         forgotPasswordButton.setEnabled(!busy);
         updateResetCodeButton();
+        verifyPasswordResetCodeButton.setEnabled(!busy);
         completePasswordResetButton.setEnabled(!busy);
         cancelPasswordResetButton.setEnabled(!busy);
         verifySignupButton.setEnabled(!busy);
@@ -1030,9 +1092,13 @@ public class AuthFrame extends JFrame {
         if (error == null) {
             return "Terjadi kendala saat memproses permintaan. Coba lagi beberapa saat.";
         }
+        SupabaseClient.SupabaseApiException apiError = null;
         StringBuilder details = new StringBuilder();
         boolean timedOut = false;
         for (Throwable cause = error; cause != null; cause = cause.getCause()) {
+            if (apiError == null && cause instanceof SupabaseClient.SupabaseApiException) {
+                apiError = (SupabaseClient.SupabaseApiException) cause;
+            }
             if (cause instanceof SocketTimeoutException) timedOut = true;
             if (cause.getMessage() != null) {
                 if (details.length() > 0) details.append(' ');
@@ -1052,6 +1118,10 @@ public class AuthFrame extends JFrame {
                 || normalized.contains("verifikasi email terlebih dahulu")) {
             return "Verifikasi email terlebih dahulu sebelum masuk.";
         }
+        if (normalized.contains("weak_password") || normalized.contains("password is too weak")) {
+            return "Kata sandi belum memenuhi syarat. Gunakan minimal 8 karakter, huruf besar, "
+                + "huruf kecil, angka, dan simbol.";
+        }
         if (normalized.contains("already registered")
                 || normalized.contains("user_already_exists")) {
             return "Email sudah terdaftar. Silakan masuk atau gunakan Lupa kata sandi.";
@@ -1070,6 +1140,31 @@ public class AuthFrame extends JFrame {
         if ((normalized.contains("otp") || normalized.contains("token"))
                 && (normalized.contains("invalid") || normalized.contains("expired"))) {
             return "Kode tidak valid atau sudah kedaluwarsa. Periksa kode dan coba lagi.";
+        }
+        if (apiError != null) {
+            int status = apiError.getHttpStatus();
+            if (status == 401) {
+                return "Autentikasi ditolak. Periksa konfigurasi aplikasi atau hubungi "
+                    + "administrator.";
+            }
+            if (status == 403) {
+                return "Permintaan ditolak oleh layanan autentikasi. Hubungi administrator.";
+            }
+            if (status == 422) {
+                return "Data yang dikirim tidak memenuhi persyaratan. Periksa email dan kata sandi.";
+            }
+            if (status == 502 || status == 503) {
+                return "Layanan autentikasi atau pengiriman email sementara tidak tersedia. "
+                    + "Coba lagi beberapa saat.";
+            }
+            if (status >= 500) {
+                return "Layanan autentikasi sedang bermasalah. Coba lagi beberapa saat atau "
+                    + "hubungi administrator.";
+            }
+            if (status == 400) {
+                return "Permintaan tidak valid atau kode sudah kedaluwarsa. Periksa kembali "
+                    + "data lalu coba lagi.";
+            }
         }
         if (normalized.contains("rate limit") || normalized.contains("too many requests")
                 || normalized.contains("http 429")) {

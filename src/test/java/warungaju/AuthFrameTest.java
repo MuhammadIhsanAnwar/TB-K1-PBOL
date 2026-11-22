@@ -62,6 +62,25 @@ class AuthFrameTest {
     }
 
     @Test
+    void authHttpStatusesMapToSpecificUserMessages() {
+        assertTrue(AuthFrame.userFacingErrorMessage(
+            new SupabaseClient.SupabaseApiException(403, "access_denied", "Forbidden"))
+                .contains("Permintaan ditolak"));
+        assertTrue(AuthFrame.userFacingErrorMessage(
+            new SupabaseClient.SupabaseApiException(422, "weak_password", "Password too weak"))
+                .contains("belum memenuhi syarat"));
+        assertTrue(AuthFrame.userFacingErrorMessage(
+            new SupabaseClient.SupabaseApiException(502, "email_delivery_failed", "Bad Gateway"))
+                .contains("pengiriman email"));
+        assertTrue(AuthFrame.userFacingErrorMessage(
+            new SupabaseClient.SupabaseApiException(429, "rate_limit", "Too many requests"))
+                .contains("Terlalu banyak percobaan"));
+        assertTrue(AuthFrame.userFacingErrorMessage(
+            new SupabaseClient.SupabaseApiException(400, "otp_expired", "OTP expired"))
+                .contains("Kode tidak valid atau sudah kedaluwarsa"));
+    }
+
+    @Test
     void resetCodeButtonShowsItsCooldown() {
         assertEquals("Kirim Kode Reset (60 detik)", AuthFrame.resetCodeButtonText(60));
         assertEquals("Kirim Kode Reset (1 detik)", AuthFrame.resetCodeButtonText(1));

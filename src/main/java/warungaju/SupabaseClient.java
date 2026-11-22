@@ -16,8 +16,11 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 public class SupabaseClient {
+    private static final Logger LOGGER = Logger.getLogger(SupabaseClient.class.getName());
     private static final String DEFAULT_URL = "https://sisbkliywimhdygtimfx.supabase.co";
     private static final String DEFAULT_PUBLISHABLE_KEY = "sb_publishable_GXvWJfY75haUsaN7QEmVpg_o3Ux8x9a";
     private static final String PROFILE_COLUMNS =
@@ -27,6 +30,33 @@ public class SupabaseClient {
     private static final Gson GSON = new Gson();
     private final String baseUrl;
     private final String publishableKey;
+
+    static final class SupabaseApiException extends IOException {
+        private final int httpStatus;
+        private final String errorCode;
+        private final String errorDetail;
+
+        SupabaseApiException(int httpStatus, String errorCode, String errorDetail) {
+            super("Supabase mengembalikan HTTP " + httpStatus
+                + (errorCode == null ? "" : " [" + errorCode + "]")
+                + (errorDetail == null ? "" : " " + errorDetail));
+            this.httpStatus = httpStatus;
+            this.errorCode = errorCode;
+            this.errorDetail = errorDetail;
+        }
+
+        int getHttpStatus() {
+            return httpStatus;
+        }
+
+        String getErrorCode() {
+            return errorCode;
+        }
+
+        String getErrorDetail() {
+            return errorDetail;
+        }
+    }
 
     public SupabaseClient() {
         this(DEFAULT_URL, DEFAULT_PUBLISHABLE_KEY);
@@ -113,7 +143,7 @@ public class SupabaseClient {
 
     public AuthSession verifyEmailOtp(String email, String token, String type)
             throws IOException {
-        if (!"signup".equals(type) && !"recovery".equals(type)) {
+        if (!"email".equals(type) && !"recovery".equals(type)) {
             throw new IOException("Jenis verifikasi email tidak valid.");
         }
         JsonObject body = new JsonObject();
@@ -350,9 +380,20 @@ public class SupabaseClient {
                 ? connection.getInputStream() : connection.getErrorStream();
             String response = stream == null ? "" : read(stream);
             if (status < 200 || status >= 300) {
-                throw new IOException(errorMessage(response, status));
+                SupabaseApiException error = errorMessage(response, status);
+                LOGGER.log(Level.WARNING,
+                    "Supabase API {0} {1} returned HTTP {2}; code={3}; message={4}",
+                    new Object[]{method, endpointPath(path), status,
+                        redactForLog(error.getErrorCode()), redactForLog(error.getErrorDetail())});
+                throw error;
             }
             return response;
+        } catch (IOException ex) {
+            if (!(ex instanceof SupabaseApiException)) {
+                LOGGER.log(Level.WARNING, "Supabase API {0} {1} transport failure: {2}",
+                    new Object[]{method, endpointPath(path), ex.getClass().getSimpleName()});
+            }
+            throw ex;
         } finally {
             connection.disconnect();
         }
@@ -368,19 +409,17 @@ public class SupabaseClient {
         return result.toString();
     }
 
-    private String errorMessage(String response, int status) {
+    private SupabaseApiException errorMessage(String response, int status) {
         String detail = null;
         String errorCode = null;
         if (response != null && !response.trim().isEmpty()) {
             try {
                 JsonObject json = JsonParser.parseString(response).getAsJsonObject();
-                if (json.has("code") && !json.get("code").isJsonNull()
-                        && json.get("code").isJsonPrimitive()) {
-                    errorCode = json.get("code").getAsString();
-                }
+                errorCode = primitiveString(json, "code");
+                if (errorCode == null) errorCode = primitiveString(json, "error_code");
                 for (String key : new String[]{"msg", "message", "error_description", "error"}) {
-                    if (json.has(key) && !json.get(key).isJsonNull()) {
-                        detail = json.get(key).getAsString();
+                    detail = primitiveString(json, key);
+                    if (detail != null) {
                         break;
                     }
                 }
@@ -388,15 +427,31 @@ public class SupabaseClient {
                 detail = "respons non-JSON dari Supabase";
             }
         }
-        if (detail == null) detail = errorCode;
-        String diagnostic = detail == null ? "detail tidak tersedia"
-            : (errorCode == null ? detail : "[" + errorCode + "] " + detail);
-        if (status == HttpURLConnection.HTTP_GATEWAY_TIMEOUT) {
-            return "Supabase mengembalikan gateway timeout (504). Permintaan daftar mungkin "
-                + "sudah diproses; cek Authentication > Users sebelum mencoba lagi. Periksa "
-                + "juga Auth Logs dan konfigurasi SMTP. Detail: " + diagnostic;
-        }
-        return "Supabase mengembalikan HTTP " + status + ": " + diagnostic;
+        return new SupabaseApiException(status, errorCode, detail);
+    }
+
+    private String primitiveString(JsonObject json, String key) {
+        return json.has(key) && !json.get(key).isJsonNull() && json.get(key).isJsonPrimitive()
+            ? json.get(key).getAsString() : null;
+    }
+
+    private String endpointPath(String path) {
+        int queryIndex = path.indexOf('?');
+        return queryIndex < 0 ? path : path.substring(0, queryIndex);
+    }
+
+    private static String redactForLog(String value) {
+        if (value == null || value.trim().isEmpty()) return "-";
+        return value.replaceAll("(?i)\\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}\\b",
+                "[email]")
+            .replaceAll("\\b[0-9]{6}\\b", "[otp]")
+            .replaceAll("(?i)Bearer\\s+[^\\s,;]+", "Bearer [redacted]")
+            .replaceAll("\\beyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\b",
+                "[token]")
+            .replaceAll("(?i)sb_(?:publishable|secret)_[A-Za-z0-9_-]+", "[key]")
+            .replaceAll("(?i)(password\\s*[:=]\\s*)[^\\s,;\"}]+", "$1[redacted]")
+            .replace('\r', ' ')
+            .replace('\n', ' ');
     }
 
     private String stringValue(JsonObject json, String key) {

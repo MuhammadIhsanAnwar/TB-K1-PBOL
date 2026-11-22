@@ -3,6 +3,48 @@ import { Webhook } from "https://esm.sh/standardwebhooks@1.0.0";
 
 const BREVO_API_URL = "https://api.brevo.com/v3/smtp/email";
 
+type SupabaseEmailHookPayload = {
+  user?: {
+    email?: string;
+  };
+  email_data?: {
+    token?: string;
+    email_action_type?: string;
+  };
+};
+
+function safeDiagnostic(value: unknown): string {
+  const message = value instanceof Error ? value.message : String(value);
+  return message
+    .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, "[email]")
+    .replace(/\b[0-9]{6}\b/g, "[otp]")
+    .replace(/Bearer\s+\S+/gi, "Bearer [redacted]")
+    .replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g, "[token]")
+    .replace(/\b(?:sb_publishable|sb_secret)_[A-Za-z0-9_-]+\b/gi, "[key]")
+    .replace(/(password|token|secret|api[-_ ]?key)\s*[:=]\s*\S+/gi, "$1=[redacted]")
+    .replace(/[\r\n]/g, " ")
+    .slice(0, 500);
+}
+
+async function brevoErrorDescription(response: Response): Promise<string> {
+  const body = await response.text();
+  if (!body) return "empty response";
+
+  try {
+    const parsed: unknown = JSON.parse(body);
+    if (typeof parsed === "object" && parsed !== null) {
+      const error = parsed as { code?: unknown; message?: unknown; error?: unknown };
+      const fields = [error.code, error.message, error.error]
+        .filter((field): field is string => typeof field === "string");
+      if (fields.length > 0) return safeDiagnostic(fields.join(": "));
+    }
+    return "non-descriptive JSON response";
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+    return "non-JSON error response";
+  }
+}
+
 function escapeHtml(value: string): string {
   return value
     .replaceAll("&", "&amp;")
@@ -41,9 +83,9 @@ function createEmailTemplate(
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>${subject}</title>
 </head>
-<body style="margin:0;padding:0;background-color:#f5f1e8;font-family:Arial,Helvetica,sans-serif;color:#3e302b;">
+<body style="margin:0;padding:0;background-color:#f5f5dc;font-family:Arial,Helvetica,sans-serif;color:#3e302b;">
   <table width="100%" cellpadding="0" cellspacing="0" role="presentation"
-    style="background-color:#f5f1e8;padding:40px 16px;">
+    style="background-color:#f5f5dc;padding:40px 16px;">
     <tr>
       <td align="center">
         <table width="100%" cellpadding="0" cellspacing="0" role="presentation"
@@ -79,7 +121,7 @@ function createEmailTemplate(
                 <strong>${safeEmail}</strong>
               </p>
 
-              <div style="background-color:#f5f1e8;border:1px solid #e5d8cb;border-radius:10px;padding:22px;text-align:center;margin:25px 0;">
+              <div style="background-color:#f5f5dc;border:1px solid #e5d8cb;border-radius:10px;padding:22px;text-align:center;margin:25px 0;">
                 <p style="margin:0 0 10px;font-size:12px;color:#82766f;letter-spacing:1px;">
                   KODE VERIFIKASI OTP
                 </p>
@@ -149,28 +191,29 @@ Deno.serve(async (req: Request) => {
 
     const headers = Object.fromEntries(req.headers.entries());
 
-    const verifiedPayload = webhook.verify(payload, headers) as {
-      user?: {
-        email?: string;
-      };
-      email_data?: {
-        token?: string;
-        email_action_type?: string;
-      };
-    };
+    let verifiedPayload: SupabaseEmailHookPayload;
+    try {
+      verifiedPayload = webhook.verify(payload, headers) as SupabaseEmailHookPayload;
+    } catch {
+      console.error("Supabase Send Email Hook signature or payload verification failed.");
+      return new Response("Invalid signed webhook payload", {
+        status: 400,
+      });
+    }
 
     const email = verifiedPayload.user?.email;
     const token = verifiedPayload.email_data?.token;
     const action = verifiedPayload.email_data?.email_action_type;
 
-    if (!email || !token) {
+    if (typeof email !== "string" || !email.trim()
+      || typeof token !== "string" || !/^[0-9]{6}$/.test(token)) {
       return new Response("Invalid email payload", {
         status: 400,
       });
     }
 
     if (action !== "signup" && action !== "recovery") {
-      console.error("Unsupported email action:", action);
+      console.error("Unsupported email action:", safeDiagnostic(action ?? "missing"));
 
       return new Response("Unsupported email action", {
         status: 400,
@@ -184,36 +227,52 @@ Deno.serve(async (req: Request) => {
     );
 
     // Send the email using Brevo Transactional Email API.
-    const brevoResponse = await fetch(BREVO_API_URL, {
-      method: "POST",
-      headers: {
-        "accept": "application/json",
-        "content-type": "application/json",
-        "api-key": brevoApiKey,
-      },
-      body: JSON.stringify({
-        sender: {
-          name: fromName,
-          email: fromEmail,
+    let brevoResponse: Response;
+    try {
+      brevoResponse = await fetch(BREVO_API_URL, {
+        method: "POST",
+        headers: {
+          "accept": "application/json",
+          "content-type": "application/json",
+          "api-key": brevoApiKey,
         },
-        to: [
-          {
-            email,
+        body: JSON.stringify({
+          sender: {
+            name: fromName,
+            email: fromEmail,
           },
-        ],
-        subject,
-        htmlContent,
-      }),
-    });
+          to: [
+            {
+              email,
+            },
+          ],
+          subject,
+          htmlContent,
+        }),
+      });
+    } catch (error) {
+      console.error("Brevo API request failed:", safeDiagnostic(error));
+      return new Response("Email delivery temporarily unavailable", {
+        status: 503,
+      });
+    }
 
     if (!brevoResponse.ok) {
+      let details = "response body unavailable";
+      try {
+        details = await brevoErrorDescription(brevoResponse);
+      } catch (error) {
+        console.error("Could not read Brevo error response:", safeDiagnostic(error));
+      }
       console.error(
         "Brevo API returned HTTP status:",
         brevoResponse.status,
+        "details:",
+        details,
       );
 
       return new Response("Email delivery failed", {
-        status: 502,
+        status: brevoResponse.status >= 500 ? 503 : 502,
       });
     }
 
@@ -222,11 +281,11 @@ Deno.serve(async (req: Request) => {
   } catch (error) {
     console.error(
       "Send email hook failed:",
-      error instanceof Error ? error.message : "Unknown error",
+      safeDiagnostic(error),
     );
 
     return new Response("Webhook processing failed", {
-      status: 400,
+      status: 500,
     });
   }
 });

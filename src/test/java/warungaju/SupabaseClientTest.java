@@ -1,6 +1,7 @@
 package warungaju;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -14,6 +15,11 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.logging.Handler;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
+import java.util.logging.SimpleFormatter;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -23,6 +29,10 @@ class SupabaseClientTest {
     private final List<Request> requests = new ArrayList<>();
     private HttpServer server;
     private SupabaseClient client;
+    private int tokenResponseStatus = 400;
+    private String tokenResponseBody = "{\"code\":\"invalid_credentials\","
+        + "\"message\":\"Invalid login credentials\"}";
+    private boolean customRecoveryResponse;
 
     @BeforeEach
     void startSupabaseApiStub() throws IOException {
@@ -57,6 +67,66 @@ class SupabaseClientTest {
         assertTrue(error.getMessage().contains("HTTP 400"));
         assertTrue(error.getMessage().contains("[invalid_credentials]"));
         assertTrue(error.getMessage().contains("Invalid login credentials"));
+    }
+
+    @Test
+    void supabaseHttpExceptionPreservesStatusAndErrorFields() {
+        tokenResponseStatus = 429;
+        tokenResponseBody = "{\"code\":\"over_email_send_rate_limit\","
+            + "\"message\":\"Too many requests\"}";
+        customRecoveryResponse = true;
+
+        SupabaseClient.SupabaseApiException error = assertThrows(
+            SupabaseClient.SupabaseApiException.class,
+            () -> client.sendPasswordReset("pemilik@example.id"));
+
+        assertEquals(429, error.getHttpStatus());
+        assertEquals("over_email_send_rate_limit", error.getErrorCode());
+        assertEquals("Too many requests", error.getErrorDetail());
+        assertTrue(error.getMessage().contains("HTTP 429"));
+    }
+
+    @Test
+    void supabaseErrorLogsRedactEmailOtpTokenAndPassword() {
+        tokenResponseStatus = 400;
+        tokenResponseBody = "{\"code\":\"otp_invalid\","
+            + "\"message\":\"OTP 123456 for owner@example.id Bearer fake-access-token "
+            + "password=Secret123!\"}";
+        customRecoveryResponse = true;
+        Logger logger = Logger.getLogger(SupabaseClient.class.getName());
+        StringBuilder capturedLog = new StringBuilder();
+        Handler handler = new Handler() {
+            @Override
+            public void publish(LogRecord record) {
+                if (isLoggable(record)) capturedLog.append(new SimpleFormatter().format(record));
+            }
+
+            @Override
+            public void flush() {
+            }
+
+            @Override
+            public void close() {
+            }
+        };
+        Level previousLevel = logger.getLevel();
+        logger.setLevel(Level.ALL);
+        handler.setLevel(Level.ALL);
+        logger.addHandler(handler);
+        try {
+            assertThrows(IOException.class,
+                () -> client.sendPasswordReset("owner@example.id"));
+        } finally {
+            logger.removeHandler(handler);
+            logger.setLevel(previousLevel);
+        }
+
+        assertTrue(capturedLog.toString().contains("/auth/v1/recover"));
+        assertTrue(capturedLog.toString().contains("HTTP 400"));
+        assertFalse(capturedLog.toString().contains("owner@example.id"));
+        assertFalse(capturedLog.toString().contains("123456"));
+        assertFalse(capturedLog.toString().contains("fake-access-token"));
+        assertFalse(capturedLog.toString().contains("Secret123!"));
     }
 
     @Test
@@ -164,13 +234,37 @@ class SupabaseClientTest {
     }
 
     @Test
-    void signupAndRecoveryCodesAreVerifiedUsingSupabaseOtpEndpoint() throws Exception {
-        client.verifyEmailOtp("pemilik@example.id", "123456", "signup");
+    void signupEmailAndRecoveryCodesAreVerifiedUsingSupabaseOtpEndpoint() throws Exception {
+        client.verifyEmailOtp("pemilik@example.id", "123456", "email");
         client.verifyEmailOtp("pemilik@example.id", "654321", "recovery");
 
         assertEquals(2, requests.size());
-        assertOtpRequest(requests.get(0), "123456", "signup");
+        assertOtpRequest(requests.get(0), "123456", "email");
         assertOtpRequest(requests.get(1), "654321", "recovery");
+    }
+
+    @Test
+    void signupOtpVerificationRejectsTheWrongActionType() {
+        assertThrows(IOException.class,
+            () -> client.verifyEmailOtp("pemilik@example.id", "123456", "signup"));
+        assertEquals(0, requests.size());
+    }
+
+    @Test
+    void recoveryOtpSessionIsRequiredToChangePassword() throws Exception {
+        AuthSession recoverySession =
+            client.verifyEmailOtp("pemilik@example.id", "654321", "recovery");
+        client.changePassword(recoverySession, "NewPassword123!");
+
+        assertEquals(2, requests.size());
+        assertOtpRequest(requests.get(0), "654321", "recovery");
+        Request passwordChange = requests.get(1);
+        assertEquals("PUT", passwordChange.method);
+        assertEquals("/auth/v1/user", passwordChange.path);
+        assertEquals("Bearer verified-access-token", passwordChange.authorization);
+        assertEquals("NewPassword123!",
+            JsonParser.parseString(passwordChange.body).getAsJsonObject()
+                .get("password").getAsString());
     }
 
     private void assertOtpRequest(Request request, String token, String type) {
@@ -191,8 +285,9 @@ class SupabaseClientTest {
             respond(exchange, 200, "{\"user\":{\"id\":\"" + USER_ID
                 + "\",\"email\":\"pemilik@example.id\"},\"session\":null}");
         } else if ("/auth/v1/token".equals(path)) {
-            respond(exchange, 400, "{\"code\":\"invalid_credentials\","
-                + "\"message\":\"Invalid login credentials\"}");
+            respond(exchange, tokenResponseStatus, tokenResponseBody);
+        } else if ("/auth/v1/recover".equals(path) && customRecoveryResponse) {
+            respond(exchange, tokenResponseStatus, tokenResponseBody);
         } else if ("/auth/v1/verify".equals(path)) {
             respond(exchange, 200, "{\"access_token\":\"verified-access-token\","
                 + "\"refresh_token\":\"verified-refresh-token\",\"expires_in\":3600,"
