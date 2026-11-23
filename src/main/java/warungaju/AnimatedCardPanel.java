@@ -31,6 +31,24 @@ class AnimatedCardPanel extends JPanel {
         removeAll();
     }
 
+    /**
+     * Ganti isi halaman tertentu tanpa menyentuh halaman lain yang sedang aktif.
+     * Dipakai agar hasil hitung di halaman aktif tidak hilang saat panel lain diperbarui.
+     */
+    void gantiHalamanSelain(String tetap, Map<String, JComponent> baru) {
+        for (Map.Entry<String, JComponent> entry : baru.entrySet()) {
+            if (entry.getKey().equals(tetap)) continue;
+            JComponent lama = pages.get(entry.getKey());
+            if (lama != null) {
+                remove(lama);
+            }
+            JComponent panel = entry.getValue();
+            panel.setVisible(false);
+            pages.put(entry.getKey(), panel);
+            add(panel);
+        }
+    }
+
     void showPage(final String name) {
         final JComponent next = pages.get(name);
         if (next == null) return;

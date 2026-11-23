@@ -13,25 +13,21 @@ public class Produk implements Perhitungan {
     private double biayaProduksi;
     private double hargaJual;
     private int stok;
-    private int jumlahProduksi;
 
 
-    // Constructor lama tetap tersedia: jumlah produksi dianggap 1
+    // biayaProduksi adalah biaya untuk membuat SATU unit.
     public Produk(String nama, double biayaProduksi, double hargaJual, int stok) {
-
-        this(nama, biayaProduksi, hargaJual, stok, 1);
-    }
-
-
-    // biayaProduksi adalah total biaya untuk membuat sebanyak jumlahProduksi unit
-    public Produk(String nama, double biayaProduksi, double hargaJual,
-                  int stok, int jumlahProduksi) {
 
         this.nama = periksaNama(nama);
         this.biayaProduksi = periksaBiaya(biayaProduksi);
         this.hargaJual = periksaHargaJual(hargaJual);
         this.stok = periksaStok(stok);
-        this.jumlahProduksi = periksaJumlahProduksi(jumlahProduksi);
+    }
+
+    // Dipertahankan agar kode lama tetap jalan; nilai jumlah produksi diabaikan.
+    public Produk(String nama, double biayaProduksi, double hargaJual,
+                  int stok, int jumlahProduksi) {
+        this(nama, biayaProduksi, hargaJual, stok);
     }
 
 
@@ -53,27 +49,17 @@ public class Produk implements Perhitungan {
         return stok;
     }
 
-    public int getJumlahProduksi() {
-        return jumlahProduksi;
-    }
-
 
     // ---------- Perhitungan ----------
 
-    // HPP per unit = total biaya produksi / jumlah unit yang diproduksi
+    // HPP per unit = biaya produksi satu unit (input sudah per unit)
     public double getHpp() {
-        if (jumlahProduksi <= 0) {
-            throw new IllegalStateException("Jumlah produksi harus lebih dari 0.");
-        }
-        return biayaProduksi / jumlahProduksi;
+        return biayaProduksi;
     }
 
 
     // Margin dalam persen terhadap harga jual
     public double getMargin() {
-        if (hargaJual <= 0) {
-            throw new IllegalStateException("Harga jual harus lebih dari 0.");
-        }
         return (hargaJual - getHpp()) / hargaJual * 100;
     }
 
@@ -104,10 +90,6 @@ public class Produk implements Perhitungan {
 
     public void setStok(int value) {
         this.stok = periksaStok(value);
-    }
-
-    public void setJumlahProduksi(int value) {
-        this.jumlahProduksi = periksaJumlahProduksi(value);
     }
 
 
@@ -183,16 +165,6 @@ public class Produk implements Perhitungan {
 
         if (nilai < 0) {
             throw new ValidasiException("Stok tidak boleh negatif.");
-        }
-
-        return nilai;
-    }
-
-
-    private static int periksaJumlahProduksi(int nilai) {
-
-        if (nilai < 1) {
-            throw new ValidasiException("Jumlah produksi minimal 1.");
         }
 
         return nilai;

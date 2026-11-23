@@ -20,18 +20,22 @@ public class DashboardPanel extends JPanel {
         double in = f.laporan.pemasukan();
         double out = f.laporan.pengeluaran();
         WorkspaceData.CashFlowSettings cashFlow = f.workspace.cashFlow;
-        double actualIncome = DataUsaha.pemasukanBulananRata(f.transaksi);
-        double actualExpense = DataUsaha.pengeluaranBulananRata(f.transaksi);
-        double saldoProyeksi = new PrediksiArusKas(cashFlow.startingBalance,
-            actualIncome > 0 ? actualIncome : cashFlow.monthlyIncome,
-            actualExpense > 0 ? actualExpense : cashFlow.monthlyExpenses, 3).hitung();
+        // Kartu memakai hasil hitung terakhir di halaman Prediksi Arus Kas,
+        // supaya angka di sini sama persis dengan saldo akhir di sana.
+        int bulanPrediksi = cashFlow.forecastMonths > 0 ? cashFlow.forecastMonths : 3;
+        boolean sudahDihitung = cashFlow.forecastMonths > 0;
+        double saldoProyeksi = sudahDihitung
+            ? cashFlow.forecastResult
+            : (cashFlow.startingBalance
+                + bulanPrediksi * (cashFlow.monthlyIncome - cashFlow.monthlyExpenses));
         
         JPanel cards = new JPanel(new GridLayout(1, 4, 18, 0));
         cards.setOpaque(false);
         cards.add(UI.card("Pemasukan tercatat", UI.money(in), UI.GREEN, () -> f.showPage("Transaksi")));
         cards.add(UI.card("Pengeluaran tercatat", UI.money(out), UI.RED, () -> f.showPage("Pengeluaran")));
         cards.add(UI.card("Selisih pemasukan", UI.money(in - out), UI.AMBER, () -> f.showPage("Simulasi Bisnis")));
-        cards.add(UI.card("Perkiraan saldo 3 bulan", UI.money(saldoProyeksi), UI.ACCENT, () -> f.showPage("Prediksi Arus Kas")));
+        cards.add(UI.card("Prediksi saldo " + bulanPrediksi + " bulan", UI.money(saldoProyeksi),
+            UI.ACCENT, () -> f.showPage("Prediksi Arus Kas")));
         
         JPanel center = new JPanel(new BorderLayout(15, 15));
         center.setOpaque(false);
@@ -77,8 +81,9 @@ public class DashboardPanel extends JPanel {
         JFileChooser chooser = new JFileChooser(); if (chooser.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) return;
         File file = new File(chooser.getSelectedFile().getAbsolutePath() + (pdf ? ".pdf" : ".xlsx"));
         java.util.List<Object[]> rows = new ArrayList<>();
+        int bulan = frame.workspace.cashFlow.forecastMonths > 0 ? frame.workspace.cashFlow.forecastMonths : 3;
         rows.add(new Object[]{"Pemasukan tercatat", income}); rows.add(new Object[]{"Pengeluaran tercatat", expense});
-        rows.add(new Object[]{"Selisih pemasukan", income - expense}); rows.add(new Object[]{"Perkiraan saldo 3 bulan", forecast}); rows.add(new Object[]{"Jumlah transaksi", frame.transaksi.size()});
+        rows.add(new Object[]{"Selisih pemasukan", income - expense}); rows.add(new Object[]{"Prediksi saldo " + bulan + " bulan", forecast}); rows.add(new Object[]{"Jumlah transaksi", frame.transaksi.size()});
         try { if (pdf) DataExportService.pdf(file, "Dashboard", new String[]{"Ringkasan", "Nilai"}, rows); else DataExportService.excel(file, "Dashboard", new String[]{"Ringkasan", "Nilai"}, rows); JOptionPane.showMessageDialog(this, "Ringkasan berhasil diekspor."); }
         catch (IOException ex) { JOptionPane.showMessageDialog(this, "Ekspor gagal: " + ex.getMessage(), "Ekspor", JOptionPane.ERROR_MESSAGE); }
     }

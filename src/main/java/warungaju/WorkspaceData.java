@@ -43,8 +43,7 @@ public class WorkspaceData {
                 continue;
             }
             try {
-                result.add(new Produk(item.name, item.productionCost, item.sellingPrice,
-                    item.stock, item.productionQuantity));
+                result.add(new Produk(item.name, item.productionCost, item.sellingPrice, item.stock));
             } catch (ValidasiException ex) {
                 // Data lama yang tidak valid tidak boleh menggagalkan seluruh workspace.
                 System.err.println("Produk dilewati (" + item.name + "): " + ex.getMessage());
@@ -84,7 +83,6 @@ public class WorkspaceData {
         public double productionCost;
         public double sellingPrice;
         public int stock;
-        public int productionQuantity;
 
         public ProductData() {
         }
@@ -94,7 +92,6 @@ public class WorkspaceData {
             productionCost = produk.getBiayaProduksi();
             sellingPrice = produk.getHargaJual();
             stock = produk.getStok();
-            productionQuantity = produk.getJumlahProduksi();
         }
     }
 
@@ -107,9 +104,14 @@ public class WorkspaceData {
         public double sellingPrice = 18000;
     }
 
+    /** Angka awal untuk akun baru. Nol, supaya tidak ada proyeksi karangan. */
     public static class CashFlowSettings {
-        public double startingBalance = 3500000;
-        public double monthlyIncome = 1250000;
-        public double monthlyExpenses = 650000;
+        public double startingBalance = 0;
+        public double monthlyIncome = 0;
+        public double monthlyExpenses = 0;
+        /** Lama prediksi (bulan) yang terakhir dihitung; 0 = belum pernah dihitung. */
+        public int forecastMonths = 0;
+        /** Saldo akhir prediksi terakhir; hanya bermakna bila forecastMonths > 0. */
+        public double forecastResult = 0;
     }
 }

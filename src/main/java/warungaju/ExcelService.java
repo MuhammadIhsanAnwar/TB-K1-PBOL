@@ -9,7 +9,7 @@ import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 
 public class ExcelService {
     private static final String[] HEADERS={"Tanggal Transaksi","Nama Produk","Jumlah Terjual","Harga Jual/Unit","Total Penjualan","HPP/Unit","Total HPP","Keterangan"};
-    private static final String[] PRODUCT_HEADERS={"Nama Produk", "Total Biaya Produksi", "Jumlah Diproduksi", "Harga Jual/Unit", "Stok Awal"};
+    private static final String[] PRODUCT_HEADERS={"Nama Produk", "Biaya Produksi per Unit", "Harga Jual/Unit", "Stok Awal"};
     private static final String[] EXPENSE_HEADERS={"Tanggal Transaksi", "Kategori", "Nominal", "Keterangan"};
     public void buatTemplate(File file) throws IOException {
         try (Workbook book = new XSSFWorkbook();
@@ -74,7 +74,7 @@ public class ExcelService {
             Sheet sheet = book.createSheet("Produk dan HPP");
             writeHeader(book, sheet, PRODUCT_HEADERS);
             Sheet guide = book.createSheet("Petunjuk");
-            guide.createRow(0).createCell(0).setCellValue("Isi produk mulai baris 2. HPP dihitung otomatis: total biaya produksi / jumlah diproduksi.");
+            guide.createRow(0).createCell(0).setCellValue("Isi produk mulai baris 2. Biaya produksi diisi per unit; HPP = biaya produksi per unit.");
             guide.autoSizeColumn(0); book.write(out);
         }
     }
@@ -85,13 +85,12 @@ public class ExcelService {
             for (int r = 1; r <= sheet.getLastRowNum(); r++) {
                 Row row = sheet.getRow(r); if (row == null || row.getCell(0) == null) continue;
                 String name = cell(row, 0);
-                double cost = nonNegativeMoney(row, 1, "Total biaya produksi", r + 1);
-                int quantity = integerCell(row, 2, r + 1);
-                double price = positiveMoney(row, 3, "Harga jual/unit", r + 1);
-                int stock = integerCell(row, 4, r + 1);
+                double cost = nonNegativeMoney(row, 1, "Biaya produksi per unit", r + 1);
+                double price = positiveMoney(row, 2, "Harga jual/unit", r + 1);
+                int stock = integerCell(row, 3, r + 1);
                 if (name.isEmpty() || !names.add(name.toLowerCase(Locale.ROOT)))
                     throw new IOException("Nama produk kosong atau duplikat pada baris " + (r + 1));
-                try { result.add(new Produk(name, cost, price, stock, quantity)); }
+                try { result.add(new Produk(name, cost, price, stock)); }
                 catch (ValidasiException ex) { throw new IOException("Data produk tidak valid pada baris " + (r + 1) + ": " + ex.getMessage()); }
             }
         }

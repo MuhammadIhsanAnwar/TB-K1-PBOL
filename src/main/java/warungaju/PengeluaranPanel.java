@@ -1,8 +1,8 @@
 package warungaju;
 
 import java.awt.BorderLayout;
-import java.awt.FlowLayout;
 import java.awt.Dimension;
+import java.awt.FlowLayout;
 import java.io.File;
 import java.io.IOException;
 import javax.swing.BorderFactory;
@@ -12,6 +12,9 @@ import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JTable;
+import javax.swing.JTextField;
+import javax.swing.ListSelectionModel;
+import javax.swing.RowFilter;
 import javax.swing.table.DefaultTableModel;
 
 /** Pencatatan biaya usaha dan impor Excel yang langsung memengaruhi arus kas/laba. */
@@ -21,6 +24,7 @@ public class PengeluaranPanel extends JPanel {
         new String[] {"Tanggal", "Kategori", "Nominal", "Keterangan"}, 0) {
         @Override public boolean isCellEditable(int row, int column) { return false; }
     };
+    private final JTable table = new JTable(model);
 
     public PengeluaranPanel(MainFrame frame) {
         this.frame = frame;
@@ -30,15 +34,57 @@ public class PengeluaranPanel extends JPanel {
         top.add(UI.htmlLabel("<html><h1 style='color:#FFFFF0'>Pengeluaran</h1><font color='#C8D0FF'>Catat biaya operasional, pembelian, dan biaya usaha dari Excel.</font></html>"), BorderLayout.NORTH);
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0)); actions.setOpaque(false);
         JButton add = UI.button("Tambah Pengeluaran");
+        JButton delete = UI.secondaryButton("Hapus");
         JButton template = UI.secondaryButton("Template Excel");
         JButton importButton = UI.secondaryButton("Impor Pengeluaran Excel");
         JButton exportExcel = UI.secondaryButton("Ekspor Excel"); JButton exportPdf = UI.secondaryButton("Ekspor PDF");
-        actions.add(add); actions.add(template); actions.add(importButton); actions.add(exportExcel); actions.add(exportPdf); top.add(actions, BorderLayout.CENTER); add(top, BorderLayout.NORTH);
+        actions.add(add); actions.add(delete); actions.add(template); actions.add(importButton); actions.add(exportExcel); actions.add(exportPdf); top.add(actions, BorderLayout.CENTER); add(top, BorderLayout.NORTH);
         for (Transaksi item : frame.transaksi) if (Transaksi.PENGELUARAN.equals(item.getJenis())) addRow(item);
-        JTable table = new JTable(model); UI.styleTable(table); add(UI.paginatedTable(table), BorderLayout.CENTER);
-        add.addActionListener(event -> addExpense()); template.addActionListener(event -> template()); importButton.addActionListener(event -> importExpenses()); exportExcel.addActionListener(event -> export(false)); exportPdf.addActionListener(event -> export(true));
+        table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION); UI.styleTable(table);
+        add(UI.paginatedTable(table), BorderLayout.CENTER);
+        add.addActionListener(event -> addExpense()); delete.addActionListener(event -> deleteSelected());
+        template.addActionListener(event -> template()); importButton.addActionListener(event -> importExpenses()); exportExcel.addActionListener(event -> export(false)); exportPdf.addActionListener(event -> export(true));
     }
-    private void addRow(Transaksi item) { model.addRow(new Object[] {item.getTanggal(), item.getKategori(), UI.money(item.getNominal()), item.getKeterangan()}); }
+    private void addRow(Transaksi item) { model.addRow(rowData(item)); }
+    private Object[] rowData(Transaksi item) {
+        return new Object[] {item.getTanggal(), item.getKategori(), UI.money(item.getNominal()), item.getKeterangan()};
+    }
+    /** Ubah baris tabel (indeks tampilan) menjadi objek di frame.transaksi. */
+    private int selectedIndex() {
+        int viewRow = table.getSelectedRow();
+        if (viewRow < 0) {
+            JOptionPane.showMessageDialog(this, "Pilih satu baris pengeluaran dulu.",
+                "Belum ada yang dipilih", JOptionPane.INFORMATION_MESSAGE);
+            return -1;
+        }
+        int index = table.convertRowIndexToModel(viewRow);
+        if (index < 0 || index >= model.getRowCount()) return -1;
+        return index;
+    }
+    /** Ambil object Transaksi pengeluaran ke-n (urutan sama dengan model). */
+    private Transaksi pengeluaranKe(int index) {
+        int seen = -1;
+        for (Transaksi item : frame.transaksi) {
+            if (!Transaksi.PENGELUARAN.equals(item.getJenis())) continue;
+            if (++seen == index) return item;
+        }
+        return null;
+    }
+    private void deleteSelected() {
+        int index = selectedIndex();
+        if (index < 0) return;
+        Transaksi target = pengeluaranKe(index);
+        if (target == null) return;
+        int ok = JOptionPane.showConfirmDialog(this,
+            "Hapus pengeluaran ini?\n" + target.getKategori() + "  -  " + UI.money(target.getNominal())
+                + "\n" + target.getKeterangan(),
+            "Konfirmasi hapus", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
+        if (ok != JOptionPane.YES_OPTION) return;
+        frame.transaksi.remove(target);   // 1) data utama
+        model.removeRow(index);           // 2) tampilan
+        frame.persistWorkspace(() ->      // 3) kirim ke Supabase
+            JOptionPane.showMessageDialog(this, "Pengeluaran dihapus dan disinkronkan."));
+    }
     private void addExpense() {
         javax.swing.JTextField category = UI.input("Operasional"); javax.swing.JTextField amount = UI.input(""); javax.swing.JTextField note = UI.input("");
         JPanel form = UI.formGrid(); java.awt.GridBagConstraints c = new java.awt.GridBagConstraints();

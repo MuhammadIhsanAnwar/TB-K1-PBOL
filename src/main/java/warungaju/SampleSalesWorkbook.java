@@ -68,20 +68,17 @@ public final class SampleSalesWorkbook {
     static void createProducts(File output) throws IOException {
         try (Workbook book = new XSSFWorkbook(); FileOutputStream out = new FileOutputStream(output)) {
             Sheet sheet = book.createSheet("Produk dan HPP");
-            String[] headers = {"Nama Produk", "Total Biaya Produksi", "Jumlah Diproduksi", "Harga Jual/Unit", "Stok Awal", "Merek", "Ukuran"};
+            String[] headers = {"Nama Produk", "Biaya Produksi per Unit", "Harga Jual/Unit", "Stok Awal"};
             CellStyle header = headerStyle(book); Row first = sheet.createRow(0);
             for (int c = 0; c < headers.length; c++) { Cell cell = first.createCell(c); cell.setCellValue(headers[c]); cell.setCellStyle(header); }
             for (int i = 0; i < 500; i++) {
                 Product contoh = i < PRODUCTS.length ? PRODUCTS[i] : null;
                 int cost = contoh == null ? 3000 + (i % 25) * 1200 : (int) contoh.cost;
-                int made = contoh == null ? 20 + (i % 40) : 1;
-                int price = contoh == null ? (int) Math.ceil((cost / (double) made) * 1.35 / 500D) * 500 : (int) contoh.price;
-                int catalogIndex = Math.max(0, i - PRODUCTS.length);
-                String[] catalog = CATALOG[catalogIndex % CATALOG.length]; String size = SIZES[(catalogIndex / CATALOG.length) % SIZES.length];
+                int price = contoh == null ? (int) Math.ceil(cost * 1.35 / 500D) * 500 : (int) contoh.price;
+                String[] catalog = CATALOG[(i % CATALOG.length)]; String size = SIZES[(i / CATALOG.length) % SIZES.length];
                 String name = contoh == null ? catalog[0] + " - " + size : contoh.name;
                 Row row = sheet.createRow(i + 1); row.createCell(0).setCellValue(name);
-                row.createCell(1).setCellValue(cost); row.createCell(2).setCellValue(made); row.createCell(3).setCellValue(Math.max(price, 1000)); row.createCell(4).setCellValue(contoh == null ? 80 + (i % 70) : 1000);
-                row.createCell(5).setCellValue(contoh == null ? catalog[1] : "Sesuai nama produk"); row.createCell(6).setCellValue(contoh == null ? size : "Sesuai nama produk");
+                row.createCell(1).setCellValue(cost); row.createCell(2).setCellValue(Math.max(price, 1000)); row.createCell(3).setCellValue(contoh == null ? 80 + (i % 70) : 1000);
             }
             sheet.createFreezePane(0, 1); for (int c = 0; c < headers.length; c++) sheet.autoSizeColumn(c); book.write(out);
         }

@@ -48,16 +48,17 @@ public class SimulasiPanel extends JPanel {
         JPanel box = UI.glassPanel();
         box.setBorder(BorderFactory.createEmptyBorder(24, 24, 24, 24));
         box.add(UI.htmlLabel("<html><h2 style='color:#FFFFF0'>Asumsi usaha</h2><p style='color:#C8D0FF'>Sesuaikan nilai dengan rencana produksi dan penjualan Anda.</p></html>"), BorderLayout.NORTH);
-        box.add(form, BorderLayout.CENTER);
+        box.add(UI.scrollForm(form), BorderLayout.CENTER);
         
         JPanel output = UI.glassPanel();
         output.setBorder(BorderFactory.createEmptyBorder(24, 24, 24, 24));
         output.add(UI.htmlLabel("<html><h2 style='color:#FFFFF0'>Hasil simulasi</h2></html>"), BorderLayout.NORTH);
-        output.add(result, BorderLayout.CENTER);
+        output.add(new JScrollPane(result), BorderLayout.CENTER);
         
-        JSplitPane split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, box, output);
-        split.setResizeWeight(0.5);
-        split.setDividerLocation(0.5);
+        // Vertikal, bukan horizontal: form berisi 9 baris sehingga panel samping
+        // membuat isinya terpotong saat tinggi jendela terbatas.
+        JSplitPane split = new JSplitPane(JSplitPane.VERTICAL_SPLIT, box, output);
+        split.setResizeWeight(0.55);
         split.setDividerSize(1);
         split.setContinuousLayout(true);
         split.setBackground(UI.BG_DARK);
@@ -84,7 +85,7 @@ public class SimulasiPanel extends JPanel {
                 saved.operatingHours = Double.parseDouble(jam.getText());
                 saved.monthlySalesTarget = Double.parseDouble(target.getText());
                 saved.sellingPrice = Double.parseDouble(harga.getText());
-                f.persistWorkspace();
+                f.simpanPengaturan();
                 result.setText(UI.html("<html><h2 style='color:#DFFF00'>" + perhitungan.label()
                     + ": " + UI.money(labaBersih) + "</h2><p style='color:#FFFFF0'>Pendapatan: "
                     + UI.money(r.pendapatan) + "<br>HPP: " + UI.money(r.hpp)

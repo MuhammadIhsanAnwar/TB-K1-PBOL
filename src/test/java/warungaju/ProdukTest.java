@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Test;
 class ProdukTest {
     @Test
     void calculatesCostAndMarginThroughPerhitungan() {
-        Produk produk = new Produk("Kopi", 4000, 10000, 5, 2);
+        Produk produk = new Produk("Kopi", 2000, 10000, 5);
         Perhitungan perhitungan = produk;
 
         assertEquals(2000, produk.getHpp(), 0.001);
@@ -18,8 +18,8 @@ class ProdukTest {
     }
 
     @Test
-    void rejectsZeroProductionAndSellingPrice() {
-        assertThrows(ValidasiException.class, () -> new Produk("Kopi", 100, 100, 0, 0));
-        assertThrows(ValidasiException.class, () -> new Produk("Kopi", 100, 0, 1, 1));
+    void rejectsNegativeStockAndZeroSellingPrice() {
+        assertThrows(ValidasiException.class, () -> new Produk("Kopi", 100, 100, -1));
+        assertThrows(ValidasiException.class, () -> new Produk("Kopi", 100, 0, 1));
     }
 }

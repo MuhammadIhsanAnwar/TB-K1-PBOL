@@ -184,6 +184,37 @@ public class TransaksiPanel extends JPanel {
         UI.field(p, g, "Nominal (otomatis bila pilih produk)", nominal, 4);
         UI.field(p, g, "Keterangan", ket, 5);
 
+        // Nominal ikut terisi otomatis saat produk/jumlah dipilih untuk penjualan,
+        // sehingga nilainya terlihat sebelum disimpan.
+        final Runnable isiNominal = () -> {
+            String nama = String.valueOf(produk.getSelectedItem());
+            boolean jual = "Pemasukan".equals(jenis.getSelectedItem())
+                && "Penjualan".equals(kat.getSelectedItem()) && !nama.startsWith("--");
+            if (!jual) {
+                nominal.setEditable(true);
+                return;
+            }
+            Produk dipilih = findProduk(nama);
+            if (dipilih == null) return;
+            int unit;
+            try {
+                unit = Integer.parseInt(jumlah.getText().trim());
+            } catch (NumberFormatException ex) {
+                unit = 0;
+            }
+            if (unit > 0) {
+                nominal.setText(plain(dipilih.getHargaJual() * unit));
+                nominal.setEditable(false);
+            }
+        };
+        produk.addActionListener(e -> isiNominal.run());
+        jumlah.getDocument().addDocumentListener(new javax.swing.event.DocumentListener() {
+            public void insertUpdate(javax.swing.event.DocumentEvent e) { isiNominal.run(); }
+            public void removeUpdate(javax.swing.event.DocumentEvent e) { isiNominal.run(); }
+            public void changedUpdate(javax.swing.event.DocumentEvent e) { isiNominal.run(); }
+        });
+        isiNominal.run();
+
         int ok = JOptionPane.showConfirmDialog(this, p, edit ? "Ubah transaksi" : "Tambah transaksi",
             JOptionPane.OK_CANCEL_OPTION);
         if (ok != JOptionPane.OK_OPTION) return;

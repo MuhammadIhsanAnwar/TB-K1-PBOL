@@ -173,6 +173,9 @@ public class MainFrame extends JFrame {
         content.addPage("Simulasi Bisnis", new SimulasiPanel(this));
         content.addPage("Prediksi Arus Kas", new ArusKasPanel(this));
         content.addPage("Laporan Keuangan", new LaporanPanel(this));
+        // clearPages() membuang halaman yang sedang tampil, jadi tampilkan lagi
+        // halaman aktif supaya layar tidak kosong setelah data berubah.
+        content.showPage(currentPage);
         content.revalidate();
         content.repaint();
     }
@@ -193,12 +196,9 @@ public class MainFrame extends JFrame {
         }
     }
 
-    void persistWorkspace() {
-        persistWorkspace(null);
-    }
-
-    void persistWorkspace(final Runnable onSuccess) {
-        final WorkspaceData snapshot = new WorkspaceData();
+    /** Salinan data saat ini untuk dikirim ke Supabase. */
+    private WorkspaceData snapshotWorkspace() {
+        WorkspaceData snapshot = new WorkspaceData();
         for (Transaksi item : transaksi) {
             snapshot.transactions.add(new WorkspaceData.TransactionData(item));
         }
@@ -215,6 +215,67 @@ public class MainFrame extends JFrame {
         snapshot.cashFlow.startingBalance = workspace.cashFlow.startingBalance;
         snapshot.cashFlow.monthlyIncome = workspace.cashFlow.monthlyIncome;
         snapshot.cashFlow.monthlyExpenses = workspace.cashFlow.monthlyExpenses;
+        snapshot.cashFlow.forecastMonths = workspace.cashFlow.forecastMonths;
+        snapshot.cashFlow.forecastResult = workspace.cashFlow.forecastResult;
+        return snapshot;
+    }
+
+    void persistWorkspace() {
+        persistWorkspace(null);
+    }
+
+    /**
+     * Simpan pengaturan simulasi/arus kas, lalu bangun ulang panel LAIN
+     * (Dashboard, Laporan) tanpa membuang halaman yang sedang dibuka,
+     * supaya hasil hitung di layar tidak hilang.
+     */
+    void simpanPengaturan() {
+        refreshKecualiHalamanIni();
+        final WorkspaceData snapshot = snapshotWorkspace();
+        try {
+            workspaceSync.execute(() -> {
+                try {
+                    supabase.saveWorkspace(session, snapshot);
+                } catch (java.io.IOException ex) {
+                    SwingUtilities.invokeLater(() -> {
+                        if (isDisplayable()) JOptionPane.showMessageDialog(this,
+                            "Perubahan belum tersimpan ke cloud: " + ex.getMessage(),
+                            "Sinkronisasi gagal", JOptionPane.ERROR_MESSAGE);
+                    });
+                }
+            });
+        } catch (java.util.concurrent.RejectedExecutionException ex) {
+            // Tidak perlu mengganggu pengguna: hasil hitung di layar tetap benar.
+        }
+    }
+
+    /** Bangun ulang semua panel kecuali halaman yang sedang terbuka. */
+    private void refreshKecualiHalamanIni() {
+        Map<String, JComponent> lain = new LinkedHashMap<>();
+        for (String nama : new String[]{"Dashboard", "Produk dan HPP", "Transaksi", "Pengeluaran",
+                "Simulasi Bisnis", "Prediksi Arus Kas", "Laporan Keuangan"}) {
+            if (!nama.equals(currentPage)) lain.put(nama, halaman(nama));
+        }
+        content.gantiHalamanSelain(currentPage, lain);
+        content.revalidate();
+        content.repaint();
+    }
+
+    private JComponent halaman(String nama) {
+        if ("Dashboard".equals(nama)) return new DashboardPanel(this);
+        if ("Produk dan HPP".equals(nama)) return new ProdukPanel(this);
+        if ("Transaksi".equals(nama)) return new TransaksiPanel(this);
+        if ("Pengeluaran".equals(nama)) return new PengeluaranPanel(this);
+        if ("Simulasi Bisnis".equals(nama)) return new SimulasiPanel(this);
+        if ("Prediksi Arus Kas".equals(nama)) return new ArusKasPanel(this);
+        return new LaporanPanel(this);
+    }
+
+    void persistWorkspace(final Runnable onSuccess) {
+        // Semua panel dibangun di constructor dan menyimpan angka hasil hitung.
+        // Karena itu setiap perubahan data harus membangun ulang panel di belakang.
+        refresh();
+        final WorkspaceData snapshot = snapshotWorkspace();
         try {
             workspaceSync.execute(() -> {
                 try {

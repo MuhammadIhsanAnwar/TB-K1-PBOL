@@ -15,7 +15,7 @@ public class ProdukPanel extends JPanel {
 
     // Tabel tidak boleh diedit langsung; perubahan lewat tombol Edit
     private final DefaultTableModel model = new DefaultTableModel(
-        new String[]{"Produk", "Biaya Produksi", "Jml Produksi", "Harga Jual", "Stok", "HPP", "Margin"}, 0
+        new String[]{"Produk", "Biaya per Unit", "Harga Jual", "Stok", "HPP", "Margin"}, 0
     ) {
         @Override
         public boolean isCellEditable(int row, int column) {
@@ -140,7 +140,6 @@ public class ProdukPanel extends JPanel {
             model.addRow(new Object[]{
                 p.getNama(),
                 UI.money(p.getBiayaProduksi()),
-                p.getJumlahProduksi(),
                 UI.money(p.getHargaJual()),
                 p.getStok(),
                 UI.money(p.getHpp()),
@@ -272,9 +271,9 @@ public class ProdukPanel extends JPanel {
         File selected = chooser.getSelectedFile();
         File file = new File(selected.getAbsolutePath() + (pdf ? ".pdf" : ".xlsx"));
         java.util.List<Object[]> rows = new java.util.ArrayList<>();
-        for (Produk p : f.produk) rows.add(new Object[]{p.getNama(), p.getBiayaProduksi(), p.getJumlahProduksi(), p.getHargaJual(), p.getStok(), p.getHpp(), p.getMargin()});
+        for (Produk p : f.produk) rows.add(new Object[]{p.getNama(), p.getBiayaProduksi(), p.getHargaJual(), p.getStok(), p.getHpp(), p.getMargin()});
         try {
-            String[] headers = {"Produk", "Biaya Produksi", "Jumlah Produksi", "Harga Jual", "Stok", "HPP", "Margin (%)"};
+            String[] headers = {"Produk", "Biaya per Unit", "Harga Jual", "Stok", "HPP", "Margin (%)"};
             if (pdf) DataExportService.pdf(file, "Produk dan HPP", headers, rows); else DataExportService.excel(file, "Produk dan HPP", headers, rows);
             JOptionPane.showMessageDialog(this, "Data produk berhasil diekspor.");
         } catch (IOException ex) { peringatan("Ekspor gagal: " + ex.getMessage()); }
@@ -291,7 +290,6 @@ public class ProdukPanel extends JPanel {
         // dengan isian terakhir agar pengguna tidak mengetik ulang.
         String nama = lama == null ? "" : lama.getNama();
         String biaya = lama == null ? "" : angka(lama.getBiayaProduksi());
-        String jumlah = lama == null ? "1" : String.valueOf(lama.getJumlahProduksi());
         String harga = lama == null ? "" : angka(lama.getHargaJual());
         String stok = lama == null ? "" : String.valueOf(lama.getStok());
 
@@ -301,7 +299,6 @@ public class ProdukPanel extends JPanel {
 
             JTextField txtNama = UI.input(nama);
             JTextField txtBiaya = UI.input(biaya);
-            JTextField txtJumlah = UI.input(jumlah);
             JTextField txtHarga = UI.input(harga);
             JTextField txtStok = UI.input(stok);
 
@@ -309,10 +306,9 @@ public class ProdukPanel extends JPanel {
             GridBagConstraints g = new GridBagConstraints();
 
             UI.field(panel, g, "Nama produk", txtNama, 0);
-            UI.field(panel, g, "Total biaya produksi", txtBiaya, 1);
-            UI.field(panel, g, "Jumlah diproduksi", txtJumlah, 2);
-            UI.field(panel, g, "Harga jual / unit", txtHarga, 3);
-            UI.field(panel, g, "Stok", txtStok, 4);
+            UI.field(panel, g, "Biaya produksi per unit", txtBiaya, 1);
+            UI.field(panel, g, "Harga jual / unit", txtHarga, 2);
+            UI.field(panel, g, "Stok", txtStok, 3);
 
             int pilihan = JOptionPane.showConfirmDialog(
                 this,
@@ -328,13 +324,12 @@ public class ProdukPanel extends JPanel {
 
             nama = txtNama.getText();
             biaya = txtBiaya.getText();
-            jumlah = txtJumlah.getText();
             harga = txtHarga.getText();
             stok = txtStok.getText();
 
             try {
 
-                simpan(lama, nama, biaya, jumlah, harga, stok);
+                simpan(lama, nama, biaya, harga, stok);
                 return;
 
             } catch (ValidasiException ex) {
@@ -346,19 +341,16 @@ public class ProdukPanel extends JPanel {
 
 
     private void simpan(Produk lama, String nama, String biaya,
-                        String jumlah, String harga, String stok) {
+                        String harga, String stok) {
 
         // 1. Ubah teks menjadi angka (error jika bukan angka)
         double biayaProduksi = parseUang(biaya, "Biaya produksi");
-        int jumlahProduksi = parseBulat(jumlah, "Jumlah produksi");
         double hargaJual = parseUang(harga, "Harga jual");
         int stokProduk = parseBulat(stok, "Stok");
 
         // 2. Buat object sementara: constructor Produk memvalidasi semua nilai.
         //    Jika ada yang salah, ValidasiException dilempar dan data lama tidak berubah.
-        Produk baru = new Produk(
-            nama, biayaProduksi, hargaJual, stokProduk, jumlahProduksi
-        );
+        Produk baru = new Produk(nama, biayaProduksi, hargaJual, stokProduk);
 
         // 3. Nama produk tidak boleh kembar
         periksaDuplikat(baru.getNama(), lama);
@@ -372,7 +364,6 @@ public class ProdukPanel extends JPanel {
 
             lama.setNama(baru.getNama());
             lama.setBiayaProduksi(baru.getBiayaProduksi());
-            lama.setJumlahProduksi(baru.getJumlahProduksi());
             lama.setHargaJual(baru.getHargaJual());
             lama.setStok(baru.getStok());
         }
