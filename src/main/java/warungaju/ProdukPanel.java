@@ -15,7 +15,7 @@ public class ProdukPanel extends JPanel {
 
     // Tabel tidak boleh diedit langsung; perubahan lewat tombol Edit
     private final DefaultTableModel model = new DefaultTableModel(
-        new String[]{"Produk", "Biaya per Unit", "Harga Jual", "Stok", "HPP", "Margin"}, 0
+        new String[]{"Produk", "HPP", "Harga Jual", "Stok", "Margin"}, 0
     ) {
         @Override
         public boolean isCellEditable(int row, int column) {
@@ -139,10 +139,9 @@ public class ProdukPanel extends JPanel {
 
             model.addRow(new Object[]{
                 p.getNama(),
-                UI.money(p.getBiayaProduksi()),
+                UI.money(p.getHpp()),
                 UI.money(p.getHargaJual()),
                 p.getStok(),
-                UI.money(p.getHpp()),
                 String.format("%.1f%%", p.getMargin())
             });
         }
@@ -271,9 +270,9 @@ public class ProdukPanel extends JPanel {
         File selected = chooser.getSelectedFile();
         File file = new File(selected.getAbsolutePath() + (pdf ? ".pdf" : ".xlsx"));
         java.util.List<Object[]> rows = new java.util.ArrayList<>();
-        for (Produk p : f.produk) rows.add(new Object[]{p.getNama(), p.getBiayaProduksi(), p.getHargaJual(), p.getStok(), p.getHpp(), p.getMargin()});
+        for (Produk p : f.produk) rows.add(new Object[]{p.getNama(), p.getHpp(), p.getHargaJual(), p.getStok(), p.getMargin()});
         try {
-            String[] headers = {"Produk", "Biaya per Unit", "Harga Jual", "Stok", "HPP", "Margin (%)"};
+            String[] headers = {"Produk", "HPP", "Harga Jual", "Stok", "Margin (%)"};
             if (pdf) DataExportService.pdf(file, "Produk dan HPP", headers, rows); else DataExportService.excel(file, "Produk dan HPP", headers, rows);
             JOptionPane.showMessageDialog(this, "Data produk berhasil diekspor.");
         } catch (IOException ex) { peringatan("Ekspor gagal: " + ex.getMessage()); }
@@ -306,7 +305,7 @@ public class ProdukPanel extends JPanel {
             GridBagConstraints g = new GridBagConstraints();
 
             UI.field(panel, g, "Nama produk", txtNama, 0);
-            UI.field(panel, g, "Biaya produksi per unit", txtBiaya, 1);
+            UI.field(panel, g, "HPP (Biaya per unit)", txtBiaya, 1);
             UI.field(panel, g, "Harga jual / unit", txtHarga, 2);
             UI.field(panel, g, "Stok", txtStok, 3);
 
@@ -344,7 +343,7 @@ public class ProdukPanel extends JPanel {
                         String harga, String stok) {
 
         // 1. Ubah teks menjadi angka (error jika bukan angka)
-        double biayaProduksi = parseUang(biaya, "Biaya produksi");
+        double biayaProduksi = parseUang(biaya, "HPP");
         double hargaJual = parseUang(harga, "Harga jual");
         int stokProduk = parseBulat(stok, "Stok");
 
