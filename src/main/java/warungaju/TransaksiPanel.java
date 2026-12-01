@@ -7,8 +7,11 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
 import javax.swing.*;
 import javax.swing.table.DefaultTableModel;
+import javax.swing.table.TableModel;
 import javax.swing.table.TableRowSorter;
 
 public class TransaksiPanel extends JPanel {
@@ -25,6 +28,8 @@ public class TransaksiPanel extends JPanel {
         }
     };
     private final JTable table;
+    private final JTextField search = UI.input("");
+    private final FilterPeriodePanel filterPeriode;
 
     public TransaksiPanel(MainFrame f) {
         this.f = f;
@@ -58,13 +63,22 @@ public class TransaksiPanel extends JPanel {
         actions.add(exportExcel);
         actions.add(exportPdf);
 
-        JTextField search = UI.input("");
         heading.add(UI.searchBar(search, "Cari kategori atau keterangan"), BorderLayout.EAST);
         top.add(heading, BorderLayout.NORTH);
-        top.add(actions, BorderLayout.CENTER);
-        add(top, BorderLayout.NORTH);
 
         for (Transaksi t : f.transaksi) row(t);
+
+        List<LocalDate> dates = new ArrayList<>();
+        for (Transaksi t : f.transaksi) dates.add(t.getTanggal());
+        filterPeriode = new FilterPeriodePanel(dates, () -> applyFilter(search.getText()));
+
+        JPanel controls = new JPanel();
+        controls.setOpaque(false);
+        controls.setLayout(new BoxLayout(controls, BoxLayout.Y_AXIS));
+        controls.add(filterPeriode);
+        controls.add(actions);
+        top.add(controls, BorderLayout.CENTER);
+        add(top, BorderLayout.NORTH);
 
         table = new JTable(model);
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
@@ -79,9 +93,7 @@ public class TransaksiPanel extends JPanel {
             public void removeUpdate(javax.swing.event.DocumentEvent e) { filter(); }
             @Override
             public void changedUpdate(javax.swing.event.DocumentEvent e) { filter(); }
-            void filter() {
-                UI.setTableFilter(table, search.getText().trim().isEmpty() ? null : RowFilter.regexFilter("(?i)" + java.util.regex.Pattern.quote(search.getText()), 1, 2, 4));
-            }
+            void filter() { applyFilter(search.getText()); }
         });
 
         add(UI.paginatedTable(table), BorderLayout.CENTER);
@@ -92,6 +104,28 @@ public class TransaksiPanel extends JPanel {
         imp.addActionListener(e -> importExcel());
         exportExcel.addActionListener(e -> export(false));
         exportPdf.addActionListener(e -> export(true));
+    }
+
+    private void applyFilter(String text) {
+        final String query = text == null ? "" : text.trim().toLowerCase(Locale.ROOT);
+        if (query.isEmpty() && filterPeriode.semuaDipilih()) {
+            UI.setTableFilter(table, null);
+            return;
+        }
+        UI.setTableFilter(table, new RowFilter<TableModel, Integer>() {
+            @Override
+            public boolean include(Entry<? extends TableModel, ? extends Integer> entry) {
+                Object tanggal = entry.getValue(0);
+                if (!(tanggal instanceof LocalDate)
+                    || !filterPeriode.cocok((LocalDate) tanggal)) return false;
+                if (query.isEmpty()) return true;
+                for (int column : new int[]{1, 2, 4}) {
+                    if (String.valueOf(entry.getValue(column)).toLowerCase(Locale.ROOT)
+                        .contains(query)) return true;
+                }
+                return false;
+            }
+        });
     }
 
     private Object[] rowData(Transaksi t) {

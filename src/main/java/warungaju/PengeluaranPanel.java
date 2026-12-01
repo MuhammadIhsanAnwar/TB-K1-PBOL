@@ -14,7 +14,6 @@ import javax.swing.JPanel;
 import javax.swing.JTable;
 import javax.swing.JTextField;
 import javax.swing.ListSelectionModel;
-import javax.swing.RowFilter;
 import javax.swing.table.DefaultTableModel;
 
 /** Pencatatan biaya usaha dan impor Excel yang langsung memengaruhi arus kas/laba. */
@@ -25,6 +24,7 @@ public class PengeluaranPanel extends JPanel {
         @Override public boolean isCellEditable(int row, int column) { return false; }
     };
     private final JTable table = new JTable(model);
+    private final FilterPeriodePanel filterPeriode;
 
     public PengeluaranPanel(MainFrame frame) {
         this.frame = frame;
@@ -38,12 +38,31 @@ public class PengeluaranPanel extends JPanel {
         JButton template = UI.secondaryButton("Template Excel");
         JButton importButton = UI.secondaryButton("Impor Pengeluaran Excel");
         JButton exportExcel = UI.secondaryButton("Ekspor Excel"); JButton exportPdf = UI.secondaryButton("Ekspor PDF");
-        actions.add(add); actions.add(delete); actions.add(template); actions.add(importButton); actions.add(exportExcel); actions.add(exportPdf); top.add(actions, BorderLayout.CENTER); add(top, BorderLayout.NORTH);
+        actions.add(add); actions.add(delete); actions.add(template); actions.add(importButton); actions.add(exportExcel); actions.add(exportPdf);
         for (Transaksi item : frame.transaksi) if (Transaksi.PENGELUARAN.equals(item.getJenis())) addRow(item);
+        java.util.List<java.time.LocalDate> dates = new java.util.ArrayList<>();
+        for (Transaksi item : frame.transaksi) {
+            if (Transaksi.PENGELUARAN.equals(item.getJenis())) dates.add(item.getTanggal());
+        }
+        filterPeriode = new FilterPeriodePanel(dates, this::applyFilter);
+        JPanel controls = new JPanel();
+        controls.setOpaque(false);
+        controls.setLayout(new javax.swing.BoxLayout(controls, javax.swing.BoxLayout.Y_AXIS));
+        controls.add(filterPeriode);
+        controls.add(actions);
+        top.add(controls, BorderLayout.CENTER);
+        add(top, BorderLayout.NORTH);
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION); UI.styleTable(table);
         add(UI.paginatedTable(table), BorderLayout.CENTER);
         add.addActionListener(event -> addExpense()); delete.addActionListener(event -> deleteSelected());
         template.addActionListener(event -> template()); importButton.addActionListener(event -> importExpenses()); exportExcel.addActionListener(event -> export(false)); exportPdf.addActionListener(event -> export(true));
+    }
+    private void applyFilter() {
+        if (filterPeriode.semuaDipilih()) {
+            UI.setTableFilter(table, null);
+        } else {
+            UI.setTableFilter(table, filterPeriode.filterTabel(0));
+        }
     }
     private void addRow(Transaksi item) { model.addRow(rowData(item)); }
     private Object[] rowData(Transaksi item) {

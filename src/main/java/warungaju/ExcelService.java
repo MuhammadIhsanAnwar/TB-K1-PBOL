@@ -9,7 +9,7 @@ import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 
 public class ExcelService {
     private static final String[] HEADERS={"Tanggal Transaksi","Nama Produk","Jumlah Terjual","Harga Jual/Unit","Total Penjualan","HPP/Unit","Total HPP","Keterangan"};
-    private static final String[] PRODUCT_HEADERS={"Nama Produk", "HPP", "Harga Jual/Unit", "Stok Awal"};
+    static final String[] PRODUCT_HEADERS={"Nama Produk", "HPP", "Harga Jual/Unit", "Stok Awal"};
     private static final String[] EXPENSE_HEADERS={"Tanggal Transaksi", "Kategori", "Nominal", "Keterangan"};
 
     public void buatTemplate(File file) throws IOException {
@@ -165,13 +165,7 @@ public class ExcelService {
             throw new IOException("File Excel kosong atau tidak memiliki baris header pada baris 1.");
         }
 
-        int actualCount = 0;
-        for (int i = 0; i < headerRow.getLastCellNum(); i++) {
-            if (!cell(headerRow, i).isEmpty()) {
-                actualCount = i + 1;
-            }
-        }
-
+        int actualCount = Math.max(0, headerRow.getLastCellNum());
         if (actualCount != expectedHeaders.length) {
             throw new IOException(
                 "Jumlah kolom tidak sesuai template (ditemukan " + actualCount
@@ -181,7 +175,7 @@ public class ExcelService {
         }
 
         for (int i = 0; i < expectedHeaders.length; i++) {
-            String actualName = cell(headerRow, i);
+            String actualName = headerCell(headerRow, i);
             if (!actualName.equals(expectedHeaders[i])) {
                 throw new IOException(
                     "Nama atau urutan kolom ke-" + (i + 1) + " tidak sesuai. "
@@ -189,6 +183,12 @@ public class ExcelService {
                 );
             }
         }
+    }
+
+    private String headerCell(Row row, int index) {
+        Cell cell = row.getCell(index);
+        if (cell == null) return "";
+        return new DataFormatter(Locale.ROOT).formatCellValue(cell);
     }
 
     private String cell(Row row, int index) {

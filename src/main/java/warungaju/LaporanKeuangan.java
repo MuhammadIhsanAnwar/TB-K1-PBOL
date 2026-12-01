@@ -24,10 +24,15 @@ public class LaporanKeuangan {
 
     /** Semua laporan yang tersedia, siap di-loop oleh UI. */
     public List<Laporan> semua() {
+        return semua(transaksi);
+    }
+
+    /** Laporan yang dihitung hanya dari transaksi pada periode yang dipilih. */
+    public List<Laporan> semua(List<Transaksi> data) {
         List<Laporan> result = new ArrayList<>();
-        result.add(new LaporanLabaRugi(transaksi));
-        result.add(new LaporanArusKas(transaksi));
-        result.add(new LaporanNeraca(transaksi, produk));
+        result.add(new LaporanLabaRugi(data));
+        result.add(new LaporanArusKas(data));
+        result.add(new LaporanNeraca(data, produk));
         return result;
     }
 

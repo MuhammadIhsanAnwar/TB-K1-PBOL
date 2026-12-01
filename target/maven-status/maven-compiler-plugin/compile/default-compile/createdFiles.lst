@@ -71,6 +71,7 @@ warungaju\UI$NavIcon.class
 warungaju\DataUsaha.class
 warungaju\PdfExportService.class
 warungaju\WelcomePanel$1.class
+warungaju\PeriodeTanggal.class
 warungaju\AccountDialog.class
 warungaju\ArusKasPanel.class
 warungaju\ProdukPanel$2.class
@@ -89,6 +90,7 @@ warungaju\AuthFrame$5.class
 warungaju\AuthFrame$14.class
 warungaju\LaporanKeuangan.class
 warungaju\UI$SearchIcon.class
+warungaju\FilterPeriodePanel.class
 warungaju\AdminFrame$WibDateRenderer.class
 warungaju\SupabaseClient$SupabaseApiException.class
 warungaju\AdminFrame$IoAction.class

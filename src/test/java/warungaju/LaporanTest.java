@@ -42,4 +42,15 @@ class LaporanTest {
         assertEquals("Total aset", totalAset.label);
         assertEquals(2800, totalAset.nilai, 0.001);
     }
+
+    @Test
+    void laporanKeuanganCanCalculateOnlyTheSelectedPeriod() {
+        Transaksi bulanBerikutnya = new Transaksi(LocalDate.of(2026, 2, 15),
+            Transaksi.PEMASUKAN, "Penjualan", 3000, "Pesanan");
+        LaporanArusKas laporan = (LaporanArusKas) new LaporanKeuangan(
+            Arrays.asList(penjualan, biaya, bulanBerikutnya), Collections.<Produk>emptyList())
+            .semua(Arrays.asList(penjualan, biaya)).get(1);
+
+        assertEquals(800, laporan.baris().get(2).nilai, 0.001);
+    }
 }
