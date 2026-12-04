@@ -123,7 +123,10 @@ public class ArusKasPanel extends JPanel {
 
     private void export(boolean pdf, DefaultTableModel model) {
         JFileChooser chooser = new JFileChooser(); if (chooser.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) return;
-        File file = new File(chooser.getSelectedFile().getAbsolutePath() + (pdf ? ".pdf" : ".xlsx"));
+        File chosen = chooser.getSelectedFile();
+        String ext = pdf ? ".pdf" : ".xlsx";
+        File file = chosen.getName().toLowerCase(java.util.Locale.ROOT).endsWith(ext)
+            ? chosen : new File(chosen.getAbsolutePath() + ext);
         java.util.List<Object[]> rows = new ArrayList<>();
         for (int r = 0; r < model.getRowCount(); r++) { Object[] row = new Object[model.getColumnCount()]; for (int c = 0; c < row.length; c++) row[c] = model.getValueAt(r, c); rows.add(row); }
         try { String[] headers = {"Periode", "Prediksi Pemasukan", "Prediksi Pengeluaran", "Saldo Akhir", "Status"}; if (pdf) DataExportService.pdf(file, "Prediksi Arus Kas", headers, rows); else DataExportService.excel(file, "Prediksi Arus Kas", headers, rows); JOptionPane.showMessageDialog(this, "Prediksi arus kas berhasil diekspor."); }

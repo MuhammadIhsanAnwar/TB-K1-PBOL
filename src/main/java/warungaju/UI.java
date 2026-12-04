@@ -368,30 +368,35 @@ class UI {
     /** Kartu ringkas dengan label, nilai utama, dan aksen warna di sisi kiri. */
     static JPanel card(String title, String value, Color color, final Runnable onClick) {
         JPanel p = glassPanel();
-        p.setLayout(new BorderLayout(14, 0));
-        p.setBorder(new EmptyBorder(0, 18, 0, 20));
+        p.setLayout(new BorderLayout(12, 0));
+        p.setBorder(new EmptyBorder(0, 16, 0, 18));
 
         JPanel accent = new JPanel();
         accent.setBackground(color);
         accent.setPreferredSize(new Dimension(4, 1));
 
-        JLabel a = new JLabel(title);
+        JLabel a = new JLabel("<html><body style='margin:0'>" + escapeHtml(title) + "</body></html>");
         a.setForeground(TEXT_MUTED);
-        a.setFont(new Font(FONT, Font.BOLD, 13));
+        a.setFont(new Font(FONT, Font.BOLD, 12));
 
         JLabel b = new JLabel(value);
-        b.setFont(new Font(FONT, Font.BOLD, 25));
+        b.setFont(new Font(FONT, Font.BOLD, 22));
         b.setForeground(color);
 
         JPanel content = new JPanel(new BorderLayout(0, 8));
         content.setOpaque(false);
-        content.setBorder(new EmptyBorder(18, 0, 18, 0));
+        content.setBorder(new EmptyBorder(16, 0, 16, 0));
         content.add(a, BorderLayout.NORTH);
         content.add(b, BorderLayout.CENTER);
         p.add(accent, BorderLayout.WEST);
         p.add(content, BorderLayout.CENTER);
         addCardHover(p, a, b, onClick);
         return p;
+    }
+
+    private static String escapeHtml(String text) {
+        if (text == null) return "";
+        return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
     }
 
     private static void addCardHover(final JPanel panel, final JLabel title, final JLabel value, final Runnable onClick) {
@@ -780,6 +785,7 @@ class UI {
         table.setSelectionForeground(TEXT_LIGHT);
         table.setFillsViewportHeight(true);
         table.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
+        table.setPreferredScrollableViewportSize(new Dimension(450, 220));
         table.setBackground(GLASS_LIGHT);
         table.setDefaultRenderer(Object.class, new StripeRenderer());
         JTableHeader header = table.getTableHeader();
@@ -803,11 +809,13 @@ class UI {
         PagedTable state = new PagedTable(table);
         table.putClientProperty("warungaju.pagedTable", state);
         JScrollPane scroll = scrollPane(table);
+        scroll.setMinimumSize(new Dimension(240, 180));
         // styleTable() memakai AUTO_RESIZE_OFF, sehingga tanpa lebar per kolom
         // tabel tampil sebagai satu kolom sempit yang terpotong.
         if (table.getAutoResizeMode() == JTable.AUTO_RESIZE_OFF) bagikanLebarKolom(table);
-        JPanel panel = new JPanel(new BorderLayout(0, 8));
+        JPanel panel = new JPanel(new BorderLayout(0, 10));
         panel.setOpaque(false);
+        panel.setMinimumSize(new Dimension(240, 240));
         panel.add(scroll, BorderLayout.CENTER);
         panel.add(state.controls(), BorderLayout.SOUTH);
         return panel;
@@ -855,11 +863,23 @@ class UI {
         }
 
         JPanel controls() {
-            JPanel bar = new JPanel(new BorderLayout()); bar.setOpaque(false);
-            JPanel left = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0)); left.setOpaque(false);
-            left.add(new JLabel("Tampilkan:")); left.add(pageSize); left.add(new JLabel("baris"));
-            JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0)); right.setOpaque(false);
-            right.add(info); right.add(previous); right.add(next); bar.add(left, BorderLayout.WEST); bar.add(right, BorderLayout.EAST); return bar;
+            JPanel bar = new JPanel(new WrapLayout(FlowLayout.LEFT, 10, 6));
+            bar.setOpaque(false);
+            JPanel left = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
+            left.setOpaque(false);
+            left.add(new JLabel("Tampilkan:"));
+            left.add(pageSize);
+            left.add(new JLabel("baris"));
+
+            JPanel right = new JPanel(new WrapLayout(FlowLayout.LEFT, 8, 4));
+            right.setOpaque(false);
+            right.add(info);
+            right.add(previous);
+            right.add(next);
+
+            bar.add(left);
+            bar.add(right);
+            return bar;
         }
 
         void setFilter(RowFilter<TableModel, Integer> value) { base = value; page = 0; apply(); }
@@ -916,6 +936,246 @@ class UI {
         p.add(icon, BorderLayout.WEST);
         p.add(search, BorderLayout.CENTER);
         return p;
+    }
+
+    /** Header judul + kotak pencarian yang otomatis menumpuk ke bawah saat sempit. */
+    static JPanel headingWithSearch(final JLabel headingLabel, final JPanel searchPanel) {
+        searchPanel.setPreferredSize(new Dimension(260, 44));
+        searchPanel.setMinimumSize(new Dimension(200, 42));
+        final JPanel row = new JPanel(new BorderLayout(16, 10));
+        row.setOpaque(false);
+        row.add(headingLabel, BorderLayout.CENTER);
+        row.add(searchPanel, BorderLayout.EAST);
+        row.addComponentListener(new ComponentAdapter() {
+            private boolean stacked;
+
+            @Override
+            public void componentResized(ComponentEvent e) {
+                boolean narrow = row.getWidth() > 0 && row.getWidth() < 600;
+                if (narrow != stacked) {
+                    stacked = narrow;
+                    row.removeAll();
+                    if (narrow) {
+                        row.add(headingLabel, BorderLayout.NORTH);
+                        row.add(searchPanel, BorderLayout.SOUTH);
+                    } else {
+                        row.add(headingLabel, BorderLayout.CENTER);
+                        row.add(searchPanel, BorderLayout.EAST);
+                    }
+                    row.revalidate();
+                    row.repaint();
+                }
+            }
+        });
+        return row;
+    }
+
+    /**
+     * Pembungkus halaman dengan scroll vertikal (overflow-y: auto) yang menjaga
+     * seluruh konten tidak terpotong di jendela kecil maupun split-screen.
+     */
+    static JScrollPane pageScroll(final JPanel body, final int minComfortableHeight) {
+        final JPanel wrapper = new ScrollablePage(body, minComfortableHeight);
+        final JScrollPane scroll = new JScrollPane(wrapper);
+        scroll.setBorder(BorderFactory.createEmptyBorder());
+        scroll.setOpaque(false);
+        scroll.getViewport().setOpaque(false);
+        scroll.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+        scroll.setVerticalScrollBarPolicy(JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED);
+        scroll.getVerticalScrollBar().setUnitIncrement(24);
+        scroll.getViewport().addComponentListener(new ComponentAdapter() {
+            @Override
+            public void componentResized(ComponentEvent e) {
+                wrapper.revalidate();
+                body.revalidate();
+            }
+        });
+        return scroll;
+    }
+
+    private static final class ScrollablePage extends JPanel implements Scrollable {
+        private final JPanel body;
+        private final int minComfortableHeight;
+
+        ScrollablePage(JPanel body, int minComfortableHeight) {
+            super(new BorderLayout());
+            this.body = body;
+            this.minComfortableHeight = minComfortableHeight;
+            setOpaque(false);
+            add(body, BorderLayout.CENTER);
+        }
+
+        @Override
+        public Dimension getPreferredSize() {
+            Dimension pref = body.getPreferredSize();
+            int h = Math.max(pref.height, minComfortableHeight);
+            return new Dimension(pref.width, h);
+        }
+
+        @Override
+        public Dimension getPreferredScrollableViewportSize() {
+            return getPreferredSize();
+        }
+
+        @Override
+        public int getScrollableUnitIncrement(Rectangle visibleRect, int orientation, int direction) {
+            return 24;
+        }
+
+        @Override
+        public int getScrollableBlockIncrement(Rectangle visibleRect, int orientation, int direction) {
+            return Math.max(24, visibleRect.height - 40);
+        }
+
+        @Override
+        public boolean getScrollableTracksViewportWidth() {
+            return true;
+        }
+
+        @Override
+        public boolean getScrollableTracksViewportHeight() {
+            Container parent = getParent();
+            if (!(parent instanceof JViewport)) return false;
+            int required = minComfortableHeight > 0
+                ? Math.max(minComfortableHeight, body.getMinimumSize().height)
+                : body.getPreferredSize().height;
+            return parent.getHeight() >= required;
+        }
+    }
+
+    /** Panel grid kartu responsif: 4 kolom (lebar), 2 kolom (sedang), 1 kolom (sempit). */
+    static JPanel responsiveCardGrid() {
+        return new ResponsiveGridPanel(14, 14);
+    }
+
+    static final class ResponsiveGridPanel extends JPanel {
+        private final int hgap;
+        private final int vgap;
+        private int currentCols = 4;
+
+        ResponsiveGridPanel(int hgap, int vgap) {
+            super(new GridLayout(0, 4, hgap, vgap));
+            this.hgap = hgap;
+            this.vgap = vgap;
+            setOpaque(false);
+            addComponentListener(new ComponentAdapter() {
+                @Override
+                public void componentResized(ComponentEvent e) {
+                    updateColumns();
+                }
+            });
+        }
+
+        private int targetColumns(int width) {
+            if (width <= 0 || width >= 880) return 4;
+            if (width >= 460) return 2;
+            return 1;
+        }
+
+        void updateColumns() {
+            int w = getWidth();
+            if (w <= 0) {
+                JViewport vp = (JViewport) SwingUtilities.getAncestorOfClass(JViewport.class, this);
+                if (vp != null) w = Math.max(0, vp.getWidth() - 60);
+            }
+            int cols = targetColumns(w);
+            if (cols != currentCols) {
+                currentCols = cols;
+                setLayout(new GridLayout(0, cols, hgap, vgap));
+                revalidate();
+            }
+        }
+
+        @Override
+        public void doLayout() {
+            updateColumns();
+            super.doLayout();
+        }
+    }
+
+    /** FlowLayout yang membungkus komponen ke baris baru saat lebar kontainer mengecil. */
+    static final class WrapLayout extends FlowLayout {
+        WrapLayout(int align, int hgap, int vgap) {
+            super(align, hgap, vgap);
+        }
+
+        @Override
+        public Dimension preferredLayoutSize(Container target) {
+            return layoutSize(target, true);
+        }
+
+        @Override
+        public Dimension minimumLayoutSize(Container target) {
+            Dimension min = layoutSize(target, false);
+            min.width -= (getHgap() + 1);
+            return min;
+        }
+
+        private Dimension layoutSize(Container target, boolean preferred) {
+            synchronized (target.getTreeLock()) {
+                int targetWidth = resolveWidth(target);
+                if (targetWidth <= 0) targetWidth = Integer.MAX_VALUE;
+                int hgap = getHgap();
+                int vgap = getVgap();
+                Insets insets = target.getInsets();
+                int maxWidth = targetWidth - (insets.left + insets.right + hgap * 2);
+                if (maxWidth <= 0) maxWidth = 1;
+
+                Dimension dim = new Dimension(0, 0);
+                int rowWidth = 0;
+                int rowHeight = 0;
+                int count = target.getComponentCount();
+                for (int i = 0; i < count; i++) {
+                    Component m = target.getComponent(i);
+                    if (!m.isVisible()) continue;
+                    Dimension d = preferred ? m.getPreferredSize() : m.getMinimumSize();
+                    if (rowWidth > 0 && rowWidth + d.width > maxWidth) {
+                        addRow(dim, rowWidth, rowHeight);
+                        rowWidth = 0;
+                        rowHeight = 0;
+                    }
+                    if (rowWidth != 0) rowWidth += hgap;
+                    rowWidth += d.width;
+                    rowHeight = Math.max(rowHeight, d.height);
+                }
+                addRow(dim, rowWidth, rowHeight);
+                dim.width += insets.left + insets.right + hgap * 2;
+                dim.height += insets.top + insets.bottom + vgap * 2;
+
+                Container scrollPane = SwingUtilities.getAncestorOfClass(JScrollPane.class, target);
+                if (scrollPane != null && target.isValid()) {
+                    dim.width -= (hgap + 1);
+                }
+                return dim;
+            }
+        }
+
+        private int resolveWidth(Container target) {
+            int w = target.getWidth();
+            if (w > 0) {
+                JViewport vp = (JViewport) SwingUtilities.getAncestorOfClass(JViewport.class, target);
+                if (vp != null && vp.getWidth() > 0) {
+                    return Math.min(w, Math.max(200, vp.getWidth() - 60));
+                }
+                return w;
+            }
+            JViewport vp = (JViewport) SwingUtilities.getAncestorOfClass(JViewport.class, target);
+            if (vp != null && vp.getWidth() > 0) {
+                return Math.max(200, vp.getWidth() - 60);
+            }
+            Container parent = target.getParent();
+            while (parent != null) {
+                if (parent.getWidth() > 0) return Math.max(200, parent.getWidth() - 60);
+                parent = parent.getParent();
+            }
+            return 0;
+        }
+
+        private void addRow(Dimension dim, int rowWidth, int rowHeight) {
+            dim.width = Math.max(dim.width, rowWidth);
+            if (dim.height > 0) dim.height += getVgap();
+            dim.height += rowHeight;
+        }
     }
 
     private static class SearchIcon implements Icon {

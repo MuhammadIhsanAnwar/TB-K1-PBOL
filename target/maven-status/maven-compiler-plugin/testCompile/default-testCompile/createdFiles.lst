@@ -1,5 +1,6 @@
 warungaju\StartupFrameTest.class
 warungaju\AuthFrameTest.class
+warungaju\PdfAndChartTest.class
 warungaju\SupabaseClientTest$Request.class
 warungaju\LaporanTest.class
 warungaju\ExcelServiceTest.class
@@ -7,6 +8,7 @@ warungaju\SupabaseClientTest.class
 warungaju\ProdukTest.class
 warungaju\TransaksiTest.class
 warungaju\LogoAssetsTest.class
+warungaju\ModalBulananTest.class
 warungaju\SupabaseClientTest$1.class
 warungaju\AdminFrameTest.class
 warungaju\PerhitunganTest.class

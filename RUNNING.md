@@ -139,8 +139,12 @@ backend manual/legacy, tetapi bukan bagian dari alur aplikasi desktop ini.
 Sebelum aplikasi digunakan:
 
 1. Buka `src/main/resources/db/supabase/online_schema.sql` dan jalankan seluruh
-   isinya melalui **Supabase Dashboard → SQL Editor**. Skrip ini membuat tabel,
-   kebijakan RLS, trigger, dan fungsi RPC yang digunakan aplikasi.
+   isinya melalui **Supabase Dashboard → SQL Editor**. Skrip ini membuat tabel
+   akun, kebijakan RLS, trigger, dan fungsi RPC dasar.
+   Lalu jalankan `src/main/resources/db/supabase/normalized_3nf_migration.sql`
+   di SQL Editor untuk membentuk skema 3NF (`kategori_transaksi`, `produk`,
+   `transaksi`, `detail_transaksi`, `pengeluaran`, `modal_awal_bulanan`,
+   `pengaturan_usaha`) beserta migrasi data otomatis.
 2. Pastikan **Data API** aktif dan schema `public` tersedia untuk Data API.
    Jangan menonaktifkan grants atau kebijakan RLS yang dibuat oleh schema.
 3. Di pengaturan **Authentication → Providers → Email**, aktifkan **Confirm

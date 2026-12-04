@@ -182,6 +182,12 @@ public class ProdukPanel extends JPanel {
 
             Produk p = produkDipilih();
 
+            if (masihDipakaiTransaksi(p)) {
+                throw new ValidasiException(
+                    "Produk \"" + p.getNama() + "\" masih dipakai oleh riwayat transaksi dan tidak dapat dihapus."
+                );
+            }
+
             int pilihan = JOptionPane.showConfirmDialog(
                 this,
                 "Hapus produk \"" + p.getNama() + "\"?",
@@ -268,7 +274,9 @@ public class ProdukPanel extends JPanel {
         JFileChooser chooser = new JFileChooser();
         if (chooser.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) return;
         File selected = chooser.getSelectedFile();
-        File file = new File(selected.getAbsolutePath() + (pdf ? ".pdf" : ".xlsx"));
+        String ext = pdf ? ".pdf" : ".xlsx";
+        File file = selected.getName().toLowerCase(java.util.Locale.ROOT).endsWith(ext)
+            ? selected : new File(selected.getAbsolutePath() + ext);
         java.util.List<Object[]> rows = new java.util.ArrayList<>();
         for (Produk p : f.produk) rows.add(new Object[]{p.getNama(), p.getHpp(), p.getHargaJual(), p.getStok(), p.getMargin()});
         try {
@@ -361,14 +369,39 @@ public class ProdukPanel extends JPanel {
 
         } else {
 
+            String namaLama = lama.getNama();
             lama.setNama(baru.getNama());
             lama.setBiayaProduksi(baru.getBiayaProduksi());
             lama.setHargaJual(baru.getHargaJual());
             lama.setStok(baru.getStok());
+            perbaruiReferensiProdukPadaTransaksi(lama, namaLama);
         }
 
         muatUlang();
         f.persistWorkspace();
+    }
+
+    private boolean masihDipakaiTransaksi(Produk p) {
+        for (Transaksi t : f.transaksi) {
+            if ((t.getProdukId() != null && !t.getProdukId().isEmpty()
+                    && t.getProdukId().equals(p.getId()))
+                    || (!t.getProduk().isEmpty() && t.getProduk().equalsIgnoreCase(p.getNama()))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void perbaruiReferensiProdukPadaTransaksi(Produk produk, String namaLama) {
+        for (int i = 0; i < f.transaksi.size(); i++) {
+            Transaksi t = f.transaksi.get(i);
+            boolean cocokId = t.getProdukId() != null && !t.getProdukId().isEmpty()
+                && t.getProdukId().equals(produk.getId());
+            boolean cocokNama = !t.getProduk().isEmpty() && t.getProduk().equalsIgnoreCase(namaLama);
+            if (cocokId || cocokNama) {
+                f.transaksi.set(i, t.withProdukRef(produk.getId(), produk.getNama()));
+            }
+        }
     }
 
 

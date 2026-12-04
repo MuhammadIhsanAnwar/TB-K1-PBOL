@@ -110,9 +110,11 @@ public class PengeluaranPanel extends JPanel {
         UI.field(form, c, "Kategori", category, 0); UI.field(form, c, "Nominal", amount, 1); UI.field(form, c, "Keterangan", note, 2);
         if (JOptionPane.showConfirmDialog(this, form, "Tambah Pengeluaran", JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION) return;
         try {
-            double value = Double.parseDouble(amount.getText().trim().replace("Rp", "").replace(".", "").replace(",", "."));
+            double value = TransaksiPanel.parseNominal(amount.getText());
             Transaksi item = new Transaksi(java.time.LocalDate.now(), Transaksi.PENGELUARAN, category.getText(), value, note.getText());
             frame.transaksi.add(item); addRow(item); frame.persistWorkspace();
+        } catch (NumberFormatException ex) {
+            JOptionPane.showMessageDialog(this, "Nominal pengeluaran harus berupa angka yang valid.", "Validasi", JOptionPane.WARNING_MESSAGE);
         } catch (RuntimeException ex) { JOptionPane.showMessageDialog(this, "Pengeluaran tidak valid: " + ex.getMessage(), "Validasi", JOptionPane.WARNING_MESSAGE); }
     }
     private void template() {
@@ -133,10 +135,29 @@ public class PengeluaranPanel extends JPanel {
     }
     private void export(boolean pdf) {
         JFileChooser chooser = new JFileChooser(); if (chooser.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) return;
-        File selected = chooser.getSelectedFile(); File file = new File(selected.getAbsolutePath() + (pdf ? ".pdf" : ".xlsx"));
-        java.util.List<Object[]> rows = new java.util.ArrayList<>();
-        for (Transaksi item : frame.transaksi) if (Transaksi.PENGELUARAN.equals(item.getJenis())) rows.add(new Object[]{item.getTanggal(), item.getKategori(), item.getNominal(), item.getKeterangan()});
-        try { String[] headers = {"Tanggal", "Kategori", "Nominal", "Keterangan"}; if (pdf) DataExportService.pdf(file, "Pengeluaran", headers, rows); else DataExportService.excel(file, "Pengeluaran", headers, rows); JOptionPane.showMessageDialog(this, "Data pengeluaran berhasil diekspor."); }
+        File selected = chooser.getSelectedFile();
+        String ext = pdf ? ".pdf" : ".xlsx";
+        File file = selected.getName().toLowerCase(java.util.Locale.ROOT).endsWith(ext)
+            ? selected : new File(selected.getAbsolutePath() + ext);
+        java.util.List<Transaksi> filtered = new java.util.ArrayList<>();
+        for (Transaksi item : frame.transaksi) {
+            if (Transaksi.PENGELUARAN.equals(item.getJenis()) && filterPeriode.cocok(item.getTanggal())) {
+                filtered.add(item);
+            }
+        }
+        try {
+            if (pdf) {
+                PdfExportService.pengeluaran(file, filtered, filterPeriode.deskripsiPeriode());
+            } else {
+                java.util.List<Object[]> rows = new java.util.ArrayList<>();
+                for (Transaksi item : filtered) {
+                    rows.add(new Object[]{item.getTanggal(), item.getKategori(), item.getNominal(), item.getKeterangan()});
+                }
+                String[] headers = {"Tanggal", "Kategori", "Nominal", "Keterangan"};
+                DataExportService.excel(file, "Pengeluaran", headers, rows);
+            }
+            JOptionPane.showMessageDialog(this, "Data pengeluaran berhasil diekspor.");
+        }
         catch (IOException ex) { error(ex); }
     }
     private void error(Exception ex) { JOptionPane.showMessageDialog(this, "Proses gagal: " + ex.getMessage(), "Pengeluaran", JOptionPane.ERROR_MESSAGE); }

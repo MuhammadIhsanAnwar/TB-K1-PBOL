@@ -5,17 +5,23 @@ import java.util.List;
 /**
  * Neraca sederhana: aset = liabilitas + ekuitas.
  *
- * Aset dihitung dari kas (pemasukan - pengeluaran) ditambah nilai stok produk
- * pada harga beli. Liabilitas dianggap 0 karena aplikasi belum mencatat utang,
- * sehingga ekuitas = aset.
+ * Aset dihitung dari kas (modal awal + pemasukan - pengeluaran) ditambah nilai
+ * stok produk pada harga beli. Liabilitas dianggap 0 karena aplikasi belum
+ * mencatat utang, sehingga ekuitas = aset.
  */
 public class LaporanNeraca extends Laporan {
 
     private final List<Produk> produk;
+    private final double modalAwal;
 
     public LaporanNeraca(List<Transaksi> data, List<Produk> produk) {
+        this(data, produk, 0);
+    }
+
+    public LaporanNeraca(List<Transaksi> data, List<Produk> produk, double modalAwal) {
         super(data);
         this.produk = produk;
+        this.modalAwal = modalAwal;
     }
 
     @Override
@@ -25,7 +31,8 @@ public class LaporanNeraca extends Laporan {
 
     @Override
     public List<Baris> baris() {
-        double kas = totalJenis("Pemasukan") - totalJenis("Pengeluaran");
+        double kas = ModalBulanan.hitungSaldoKas(
+            modalAwal, totalJenis("Pemasukan"), totalJenis("Pengeluaran"));
         double stok = nilaiStok();
         double aset = kas + stok;
         double liabilitas = 0;

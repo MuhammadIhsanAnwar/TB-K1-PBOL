@@ -40,11 +40,14 @@ public class DashboardPanel extends JPanel {
         JPanel center = new JPanel(new BorderLayout(15, 15));
         center.setOpaque(false);
         center.add(cards, BorderLayout.NORTH);
+
+        GrafikKeuanganPanel grafik = new GrafikKeuanganPanel(f.transaksi);
+        center.add(grafik, BorderLayout.CENTER);
         
         JPanel info = UI.glassPanel();
-        info.setBorder(BorderFactory.createEmptyBorder(26, 28, 26, 28));
+        info.setBorder(BorderFactory.createEmptyBorder(20, 26, 20, 26));
         String status = f.actualDataImported ? "<font color='#DFFF00'><b>Sudah diimpor</b></font>" : "<font color='#C8D0FF'>Belum ada impor</font>";
-        JPanel activity = new JPanel(new BorderLayout(10, 12));
+        JPanel activity = new JPanel(new BorderLayout(10, 10));
         activity.setOpaque(false);
         activity.add(UI.htmlLabel("<html><h2 style='color:#FFFFF0'>Aktivitas keuangan</h2><font color='#C8D0FF'>Data tersimpan pada ruang kerja akun ini.</font></html>"), BorderLayout.NORTH);
         String kondisiKas = saldoProyeksi < 0 ? "Perlu perhatian" : "Positif";
@@ -67,8 +70,15 @@ public class DashboardPanel extends JPanel {
         activity.add(shortcuts, BorderLayout.SOUTH);
         info.add(activity, BorderLayout.CENTER);
         
-        center.add(info, BorderLayout.CENTER);
-        add(center, BorderLayout.CENTER);
+        center.add(info, BorderLayout.SOUTH);
+        JScrollPane scroll = new JScrollPane(center);
+        scroll.setBorder(BorderFactory.createEmptyBorder());
+        scroll.setOpaque(false);
+        scroll.getViewport().setOpaque(false);
+        scroll.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+        scroll.setVerticalScrollBarPolicy(JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED);
+        scroll.getVerticalScrollBar().setUnitIncrement(20);
+        add(scroll, BorderLayout.CENTER);
     }
 
     private JButton shortcut(String label, final String page, final MainFrame frame) {
@@ -79,7 +89,10 @@ public class DashboardPanel extends JPanel {
 
     private void export(boolean pdf, MainFrame frame, double income, double expense, double forecast) {
         JFileChooser chooser = new JFileChooser(); if (chooser.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) return;
-        File file = new File(chooser.getSelectedFile().getAbsolutePath() + (pdf ? ".pdf" : ".xlsx"));
+        File chosen = chooser.getSelectedFile();
+        String ext = pdf ? ".pdf" : ".xlsx";
+        File file = chosen.getName().toLowerCase(java.util.Locale.ROOT).endsWith(ext)
+            ? chosen : new File(chosen.getAbsolutePath() + ext);
         java.util.List<Object[]> rows = new ArrayList<>();
         int bulan = frame.workspace.cashFlow.forecastMonths > 0 ? frame.workspace.cashFlow.forecastMonths : 3;
         rows.add(new Object[]{"Pemasukan tercatat", income}); rows.add(new Object[]{"Pengeluaran tercatat", expense});

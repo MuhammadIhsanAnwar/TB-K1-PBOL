@@ -68,29 +68,42 @@ public class SimulasiPanel extends JPanel {
         
         run.addActionListener(e -> {
             try {
-                double hargaBahan = Double.parseDouble(bahan.getText());
-                int jumlahKaryawan = Integer.parseInt(karyawan.getText());
-                double gajiKaryawan = Double.parseDouble(gaji.getText());
-                double jamOperasional = Double.parseDouble(jam.getText());
-                double targetPenjualan = Double.parseDouble(target.getText());
-                double hargaJual = Double.parseDouble(harga.getText());
+                double hargaBahan = Double.parseDouble(bahan.getText().trim());
+                int jumlahKaryawan = Integer.parseInt(karyawan.getText().trim());
+                double gajiKaryawan = Double.parseDouble(gaji.getText().trim());
+                double jamOperasional = Double.parseDouble(jam.getText().trim());
+                double targetPenjualan = Double.parseDouble(target.getText().trim());
+                double hargaJual = Double.parseDouble(harga.getText().trim());
+                if (Double.isNaN(hargaBahan) || Double.isInfinite(hargaBahan)
+                        || Double.isNaN(gajiKaryawan) || Double.isInfinite(gajiKaryawan)
+                        || Double.isNaN(jamOperasional) || Double.isInfinite(jamOperasional)
+                        || Double.isNaN(targetPenjualan) || Double.isInfinite(targetPenjualan)
+                        || Double.isNaN(hargaJual) || Double.isInfinite(hargaJual)) {
+                    throw new ValidasiException("Semua variabel harus berupa angka yang valid.");
+                }
+                if (hargaBahan < 0 || jumlahKaryawan < 0 || gajiKaryawan < 0
+                        || jamOperasional < 0 || targetPenjualan < 0 || hargaJual < 0) {
+                    throw new ValidasiException("Variabel simulasi tidak boleh bernilai negatif.");
+                }
                 SimulasiBisnis service = new SimulasiBisnis(hargaBahan, jumlahKaryawan,
                     gajiKaryawan, jamOperasional, targetPenjualan, hargaJual);
                 Perhitungan perhitungan = service;
                 double labaBersih = perhitungan.hitung();
                 SimulasiBisnis.Result r = service.getHasilTerakhir();
-                saved.ingredientPrice = Double.parseDouble(bahan.getText());
-                saved.employeeCount = Integer.parseInt(karyawan.getText());
-                saved.salaryPerEmployee = Double.parseDouble(gaji.getText());
-                saved.operatingHours = Double.parseDouble(jam.getText());
-                saved.monthlySalesTarget = Double.parseDouble(target.getText());
-                saved.sellingPrice = Double.parseDouble(harga.getText());
+                saved.ingredientPrice = hargaBahan;
+                saved.employeeCount = jumlahKaryawan;
+                saved.salaryPerEmployee = gajiKaryawan;
+                saved.operatingHours = jamOperasional;
+                saved.monthlySalesTarget = targetPenjualan;
+                saved.sellingPrice = hargaJual;
                 f.simpanPengaturan();
                 result.setText(UI.html("<html><h2 style='color:#DFFF00'>" + perhitungan.label()
                     + ": " + UI.money(labaBersih) + "</h2><p style='color:#FFFFF0'>Pendapatan: "
                     + UI.money(r.pendapatan) + "<br>HPP: " + UI.money(r.hpp)
                     + "<br>Operasional: " + UI.money(r.operasional) + "<br>Margin: "
                     + String.format("%.1f%%", r.margin) + "</p></html>"));
+            } catch (ValidasiException ex) {
+                JOptionPane.showMessageDialog(this, ex.getMessage(), "Validasi", JOptionPane.WARNING_MESSAGE);
             } catch (NumberFormatException ex) {
                 JOptionPane.showMessageDialog(this, "Semua variabel harus berupa angka.", "Validasi", JOptionPane.WARNING_MESSAGE);
             }
@@ -101,7 +114,10 @@ public class SimulasiPanel extends JPanel {
 
     private void export(boolean pdf, WorkspaceData.SimulationSettings saved) {
         JFileChooser chooser = new JFileChooser(); if (chooser.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) return;
-        File file = new File(chooser.getSelectedFile().getAbsolutePath() + (pdf ? ".pdf" : ".xlsx"));
+        File chosen = chooser.getSelectedFile();
+        String ext = pdf ? ".pdf" : ".xlsx";
+        File file = chosen.getName().toLowerCase(java.util.Locale.ROOT).endsWith(ext)
+            ? chosen : new File(chosen.getAbsolutePath() + ext);
         java.util.List<Object[]> rows = new ArrayList<>();
         rows.add(new Object[]{"Harga bahan/unit", saved.ingredientPrice}); rows.add(new Object[]{"Jumlah karyawan", saved.employeeCount});
         rows.add(new Object[]{"Gaji/karyawan", saved.salaryPerEmployee}); rows.add(new Object[]{"Jam operasional/bulan", saved.operatingHours});

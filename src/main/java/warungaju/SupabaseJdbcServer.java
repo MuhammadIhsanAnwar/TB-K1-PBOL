@@ -124,14 +124,14 @@ public class SupabaseJdbcServer {
         if ("GET".equals(method) && "/api/workspace".equals(path)) {
             return inAuthenticatedTransaction(accessToken, (connection, userId) -> {
                 try (PreparedStatement statement = connection.prepareStatement(
-                        "select payload::text from public.umkm_workspaces "
-                            + "where user_id = ?::uuid")) {
-                    statement.setString(1, userId);
+                        "select public.load_workspace_3nf()::text")) {
                     try (ResultSet rows = statement.executeQuery()) {
                         if (!rows.next()) return new WorkspaceData();
                         WorkspaceData data = GSON.fromJson(rows.getString(1),
                             WorkspaceData.class);
-                        return data == null ? new WorkspaceData() : data;
+                        if (data == null) data = new WorkspaceData();
+                        data.normalize();
+                        return data;
                     }
                 }
             });
@@ -142,12 +142,9 @@ public class SupabaseJdbcServer {
             String payload = GSON.toJson(data);
             inAuthenticatedTransaction(accessToken, (connection, userId) -> {
                 try (PreparedStatement statement = connection.prepareStatement(
-                        "insert into public.umkm_workspaces (user_id, payload) "
-                            + "values (?::uuid, ?::jsonb) "
-                            + "on conflict (user_id) do update set payload = excluded.payload")) {
-                    statement.setString(1, userId);
-                    statement.setString(2, payload);
-                    statement.executeUpdate();
+                        "select public.save_workspace_3nf(?::jsonb)")) {
+                    statement.setString(1, payload);
+                    statement.execute();
                     return null;
                 }
             });

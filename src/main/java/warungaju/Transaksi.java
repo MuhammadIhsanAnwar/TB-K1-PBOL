@@ -1,6 +1,7 @@
 package warungaju;
 
 import java.time.LocalDate;
+import java.util.UUID;
 
 /**
  * Satu baris pemasukan atau pengeluaran usaha.
@@ -15,23 +16,33 @@ public class Transaksi {
     public static final String PEMASUKAN = "Pemasukan";
     public static final String PENGELUARAN = "Pengeluaran";
 
+    private final String id, kategoriId, produkId;
     private final LocalDate tanggal;
     private final String jenis, kategori, keterangan, produk;
     private final double nominal, hpp;
-    /** Jumlah unit hanya tersedia untuk penjualan yang berasal dari impor Excel. */
+    /** Jumlah unit untuk penjualan terkait produk (manual atau impor Excel). */
     private final int jumlahProduk;
 
     public Transaksi(LocalDate tanggal, String jenis, String kategori, double nominal, String keterangan) {
-        this(tanggal, jenis, kategori, nominal, 0, keterangan, "", 0);
+        this(null, tanggal, jenis, null, kategori, nominal, 0, keterangan, null, "", 0);
     }
 
     public Transaksi(LocalDate tanggal, String jenis, String kategori, double nominal, double hpp,
                      String keterangan, String produk) {
-        this(tanggal, jenis, kategori, nominal, hpp, keterangan, produk, 0);
+        this(null, tanggal, jenis, null, kategori, nominal, hpp, keterangan, null, produk, 0);
     }
 
     public Transaksi(LocalDate tanggal, String jenis, String kategori, double nominal, double hpp,
                      String keterangan, String produk, int jumlahProduk) {
+        this(null, tanggal, jenis, null, kategori, nominal, hpp, keterangan, null, produk, jumlahProduk);
+    }
+
+    public Transaksi(String id, LocalDate tanggal, String jenis, String kategoriId, String kategori,
+                     double nominal, double hpp, String keterangan, String produkId,
+                     String produk, int jumlahProduk) {
+        this.id = (id == null || id.trim().isEmpty()) ? UUID.randomUUID().toString() : id.trim();
+        this.kategoriId = kategoriId == null ? "" : kategoriId.trim();
+        this.produkId = produkId == null ? "" : produkId.trim();
         this.tanggal = periksaTanggal(tanggal);
         this.jenis = periksaJenis(jenis);
         this.kategori = periksaTeks(kategori, "Kategori");
@@ -45,8 +56,14 @@ public class Transaksi {
         this.jumlahProduk = jumlahProduk;
     }
 
+    public String getId(){return id;} public String getKategoriId(){return kategoriId;} public String getProdukId(){return produkId;}
     public LocalDate getTanggal(){return tanggal;} public String getJenis(){return jenis;} public String getKategori(){return kategori;}
     public double getNominal(){return nominal;} public double getHpp(){return hpp;} public String getKeterangan(){return keterangan;} public String getProduk(){return produk;} public int getJumlahProduk(){return jumlahProduk;}
+
+    public Transaksi withProdukRef(String newProdukId, String newProdukNama) {
+        return new Transaksi(id, tanggal, jenis, kategoriId, kategori, nominal, hpp,
+            keterangan, newProdukId, newProdukNama, jumlahProduk);
+    }
 
     // ---------- Validasi ----------
 

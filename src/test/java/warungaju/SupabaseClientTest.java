@@ -33,6 +33,7 @@ class SupabaseClientTest {
     private String tokenResponseBody = "{\"code\":\"invalid_credentials\","
         + "\"message\":\"Invalid login credentials\"}";
     private boolean customRecoveryResponse;
+    private boolean legacyFallbackOnly;
 
     @BeforeEach
     void startSupabaseApiStub() throws IOException {
@@ -153,13 +154,33 @@ class SupabaseClientTest {
 
         Request load = requests.get(0);
         Request save = requests.get(1);
-        assertEquals("GET", load.method);
-        assertEquals("/rest/v1/umkm_workspaces", load.path);
+        assertEquals("POST", load.method);
+        assertEquals("/rest/v1/rpc/load_workspace_3nf", load.path);
         assertEquals("Bearer user-access-token", load.authorization);
         assertEquals("POST", save.method);
-        assertTrue(save.query.contains("on_conflict=user_id"));
-        assertEquals("resolution=merge-duplicates,return=minimal", save.prefer);
-        JsonObject savedRow = JsonParser.parseString(save.body).getAsJsonObject();
+        assertEquals("/rest/v1/rpc/save_workspace_3nf", save.path);
+        assertEquals("return=minimal", save.prefer);
+        JsonObject savedBody = JsonParser.parseString(save.body).getAsJsonObject();
+        assertTrue(savedBody.getAsJsonObject("p_payload").get("actualDataImported").getAsBoolean());
+    }
+
+    @Test
+    void workspaceFallsBackToLegacyTableWhen3nfRpcNotInstalled() throws Exception {
+        legacyFallbackOnly = true;
+        WorkspaceData loaded = client.loadWorkspace(session());
+        assertTrue(loaded.actualDataImported);
+
+        WorkspaceData toSave = new WorkspaceData();
+        toSave.actualDataImported = true;
+        client.saveWorkspace(session(), toSave);
+
+        Request fallbackLoad = requests.get(1);
+        Request fallbackSave = requests.get(3);
+        assertEquals("GET", fallbackLoad.method);
+        assertEquals("/rest/v1/umkm_workspaces", fallbackLoad.path);
+        assertEquals("POST", fallbackSave.method);
+        assertTrue(fallbackSave.query.contains("on_conflict=user_id"));
+        JsonObject savedRow = JsonParser.parseString(fallbackSave.body).getAsJsonObject();
         assertEquals(USER_ID, savedRow.get("user_id").getAsString());
         assertTrue(savedRow.getAsJsonObject("payload").get("actualDataImported").getAsBoolean());
     }
@@ -312,6 +333,18 @@ class SupabaseClientTest {
                 + "\"role\":\"umkm\",\"is_active\":true,"
                 + "\"last_active_at\":null,\"created_at\":\"2026-01-01T00:00:00Z\","
                 + "\"verified_at\":\"2026-01-01T00:00:00Z\"}]");
+        } else if ("/rest/v1/rpc/load_workspace_3nf".equals(path)) {
+            if (legacyFallbackOnly) {
+                respond(exchange, 404, "{\"code\":\"PGRST202\",\"message\":\"Not found\"}");
+            } else {
+                respond(exchange, 200, "{\"actualDataImported\":true}");
+            }
+        } else if ("/rest/v1/rpc/save_workspace_3nf".equals(path)) {
+            if (legacyFallbackOnly) {
+                respond(exchange, 404, "{\"code\":\"PGRST202\",\"message\":\"Not found\"}");
+            } else {
+                respond(exchange, 204, "");
+            }
         } else if ("/rest/v1/umkm_workspaces".equals(path)
                 && "GET".equals(exchange.getRequestMethod())) {
             respond(exchange, 200, "[{\"payload\":{\"actualDataImported\":true}}]");

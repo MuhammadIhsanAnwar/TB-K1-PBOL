@@ -50,13 +50,51 @@ final class FilterPeriodePanel extends JPanel {
         tahun.addActionListener(event -> this.saatBerubah.run());
     }
 
-    boolean cocok(LocalDate tanggalItem) {
-        int pilihanBulan = bulan.getSelectedIndex();
-        Integer pilihanTahun = null;
-        if (tahun.getSelectedIndex() > 0) {
-            pilihanTahun = Integer.valueOf((String) tahun.getSelectedItem());
+    void pastikanTahunAda(int tahunBaru) {
+        if (daftarTahun.add(tahunBaru)) {
+            Object selected = tahun.getSelectedItem();
+            tahun.removeAllItems();
+            tahun.addItem("Semua tahun");
+            for (Integer nilai : daftarTahun) tahun.addItem(String.valueOf(nilai));
+            if (selected != null) tahun.setSelectedItem(selected);
         }
-        return PeriodeTanggal.sesuai(tanggalItem, pilihanBulan, pilihanTahun);
+    }
+
+    int getSelectedBulan() {
+        return bulan.getSelectedIndex();
+    }
+
+    Integer getSelectedTahun() {
+        if (tahun.getSelectedIndex() > 0) {
+            return Integer.valueOf((String) tahun.getSelectedItem());
+        }
+        return null;
+    }
+
+    boolean cocokPeriode(int tahunItem, int bulanItem) {
+        int pilihanBulan = getSelectedBulan();
+        Integer pilihanTahun = getSelectedTahun();
+        return (pilihanBulan == 0 || bulanItem == pilihanBulan)
+            && (pilihanTahun == null || tahunItem == pilihanTahun);
+    }
+
+    String deskripsiPeriode() {
+        int pilihanBulan = getSelectedBulan();
+        Integer pilihanTahun = getSelectedTahun();
+        if (pilihanBulan == 0 && pilihanTahun == null) {
+            return "Semua Periode";
+        }
+        if (pilihanBulan > 0 && pilihanTahun != null) {
+            return NAMA_BULAN[pilihanBulan] + " " + pilihanTahun;
+        }
+        if (pilihanBulan > 0) {
+            return "Bulan " + NAMA_BULAN[pilihanBulan] + " (Semua Tahun)";
+        }
+        return "Tahun " + pilihanTahun;
+    }
+
+    boolean cocok(LocalDate tanggalItem) {
+        return PeriodeTanggal.sesuai(tanggalItem, getSelectedBulan(), getSelectedTahun());
     }
 
     boolean semuaDipilih() {

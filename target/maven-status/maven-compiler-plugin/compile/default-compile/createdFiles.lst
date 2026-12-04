@@ -10,6 +10,7 @@ warungaju\AccountDialog$Task.class
 warungaju\UI$EyeIcon.class
 warungaju\UI$2.class
 warungaju\SimulasiBisnis.class
+warungaju\GrafikKeuanganPanel.class
 warungaju\AnimatedCardPanel.class
 warungaju\WorkspaceData$TransactionData.class
 warungaju\AuthFrame.class
@@ -18,6 +19,7 @@ warungaju\AdminFrame$3.class
 warungaju\Perhitungan.class
 warungaju\ProdukPanel$1.class
 warungaju\DashboardPanel.class
+warungaju\GrafikKeuanganPanel$BulanData.class
 warungaju\StartupFrame$1.class
 warungaju\WorkspaceData$SimulationSettings.class
 warungaju\AuthFrame$ScrollRoot.class
@@ -30,6 +32,7 @@ warungaju\AuthFrame$10.class
 warungaju\SampleSalesWorkbook$Product.class
 warungaju\AuthFrame$7.class
 warungaju\AuthFrame$13.class
+warungaju\GrafikKeuanganPanel$ChartCanvas.class
 warungaju\LaporanArusKas.class
 warungaju\UI$PagedTable$1.class
 warungaju\AuthFrame$PasswordEyeIcon.class
@@ -38,6 +41,7 @@ warungaju\AuthFrame$11.class
 warungaju\AuthFrame$12.class
 warungaju\AuthFrame$3.class
 warungaju\AdminFrame$RowNumberRenderer.class
+warungaju\GrafikKeuanganPanel$ChartCanvas$1.class
 warungaju\AuthFrame$AccountData.class
 warungaju\AdminFrame$1.class
 warungaju\ValidasiException.class
@@ -57,6 +61,7 @@ warungaju\AccountDialog$2.class
 warungaju\WorkspaceData$CashFlowSettings.class
 warungaju\AuthSession.class
 warungaju\LaporanNeraca.class
+warungaju\GrafikKeuanganPanel$1.class
 warungaju\PengeluaranPanel.class
 warungaju\AuthFrame$8.class
 warungaju\Laporan$Baris.class
@@ -64,6 +69,7 @@ warungaju\ProdukPanel.class
 warungaju\UI$1.class
 warungaju\PrediksiArusKas.class
 warungaju\TransaksiPanel$1.class
+warungaju\LaporanPanel$1.class
 warungaju\UI$SolidButton.class
 warungaju\SupabaseJdbcServer$ApiException.class
 warungaju\SupabaseClient.class
@@ -75,6 +81,7 @@ warungaju\PeriodeTanggal.class
 warungaju\AccountDialog.class
 warungaju\ArusKasPanel.class
 warungaju\ProdukPanel$2.class
+warungaju\PdfExportService$SummaryItem.class
 warungaju\AdminFrame$4.class
 warungaju\AuthFrame$15.class
 warungaju\AuthFrame$6.class

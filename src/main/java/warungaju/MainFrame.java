@@ -18,6 +18,7 @@ public class MainFrame extends JFrame {
     final AnimatedCardPanel content = new AnimatedCardPanel();
     final java.util.List<Transaksi> transaksi = new ArrayList<>();
     final java.util.List<Produk> produk = new ArrayList<>();
+    final java.util.List<ModalBulanan> modalBulanan = new ArrayList<>();
     final Set<String> importedFiles = new HashSet<>();
     boolean actualDataImported;
     final LaporanKeuangan laporan = new LaporanKeuangan(transaksi, produk);
@@ -47,6 +48,7 @@ public class MainFrame extends JFrame {
         this.workspace.normalize();
         transaksi.addAll(workspace.toTransactions());
         produk.addAll(workspace.toProducts());
+        modalBulanan.addAll(workspace.toMonthlyCapitals());
         actualDataImported = workspace.actualDataImported;
         setTitle("Warung Aju - Perencanaan dan Simulasi Keuangan UMKM");
         setSize(1360, 860);
@@ -204,6 +206,9 @@ public class MainFrame extends JFrame {
         }
         for (Produk item : produk) {
             snapshot.products.add(new WorkspaceData.ProductData(item));
+        }
+        for (ModalBulanan item : modalBulanan) {
+            snapshot.monthlyCapitals.add(new WorkspaceData.MonthlyCapitalData(item));
         }
         snapshot.actualDataImported = actualDataImported;
         snapshot.simulation.ingredientPrice = workspace.simulation.ingredientPrice;

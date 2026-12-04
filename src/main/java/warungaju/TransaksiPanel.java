@@ -157,14 +157,6 @@ public class TransaksiPanel extends JPanel {
         int index = selectedIndex();
         if (index < 0) return;
         Transaksi t = f.transaksi.get(index);
-        Object produk = t.getProduk();
-        if (produk != null && !produk.toString().trim().isEmpty()) {
-            JOptionPane.showMessageDialog(this,
-                "Transaksi hasil impor Excel berisi data produk dan HPP, jadi tidak bisa diubah di sini.\n"
-                    + "Hapus baris ini lalu tambahkan transaksi baru.",
-                "Tidak bisa diubah", JOptionPane.INFORMATION_MESSAGE);
-            return;
-        }
         dialog(t, index);
     }
 
@@ -201,9 +193,17 @@ public class TransaksiPanel extends JPanel {
         JComboBox<String> produk = new JComboBox<>();
         produk.addItem("-- tidak terkait produk --");
         for (Produk item : f.produk) produk.addItem(item.getNama());
+        JTextField jumlah = new JTextField(edit && existing.getJumlahProduk() > 0
+            ? String.valueOf(existing.getJumlahProduk()) : "");
         if (edit) {
             jenis.setSelectedItem(existing.getJenis());
             kat.setSelectedItem(existing.getKategori());
+            if (!existing.getProduk().isEmpty()) {
+                Produk linked = findProduk(existing.getProdukId(), existing.getProduk());
+                if (linked != null) {
+                    produk.setSelectedItem(linked.getNama());
+                }
+            }
         }
 
         JPanel p = UI.formGrid();
@@ -213,7 +213,6 @@ public class TransaksiPanel extends JPanel {
         UI.field(p, g, "Jenis", jenis, 0);
         UI.field(p, g, "Kategori", kat, 1);
         UI.field(p, g, "Produk (untuk penjualan)", produk, 2);
-        JTextField jumlah = new JTextField("");
         UI.field(p, g, "Jumlah unit", jumlah, 3);
         UI.field(p, g, "Nominal (otomatis bila pilih produk)", nominal, 4);
         UI.field(p, g, "Keterangan", ket, 5);
@@ -224,11 +223,12 @@ public class TransaksiPanel extends JPanel {
             String nama = String.valueOf(produk.getSelectedItem());
             boolean jual = "Pemasukan".equals(jenis.getSelectedItem())
                 && "Penjualan".equals(kat.getSelectedItem()) && !nama.startsWith("--");
+            jumlah.setEnabled(jual);
             if (!jual) {
                 nominal.setEditable(true);
                 return;
             }
-            Produk dipilih = findProduk(nama);
+            Produk dipilih = findProduk(null, nama);
             if (dipilih == null) return;
             int unit;
             try {
@@ -239,8 +239,12 @@ public class TransaksiPanel extends JPanel {
             if (unit > 0) {
                 nominal.setText(plain(dipilih.getHargaJual() * unit));
                 nominal.setEditable(false);
+            } else {
+                nominal.setEditable(true);
             }
         };
+        jenis.addActionListener(e -> isiNominal.run());
+        kat.addActionListener(e -> isiNominal.run());
         produk.addActionListener(e -> isiNominal.run());
         jumlah.getDocument().addDocumentListener(new javax.swing.event.DocumentListener() {
             public void insertUpdate(javax.swing.event.DocumentEvent e) { isiNominal.run(); }
@@ -260,23 +264,46 @@ public class TransaksiPanel extends JPanel {
                 && "Penjualan".equals(kat.getSelectedItem()) && !productName.startsWith("--");
             double value;
             Transaksi t;
+            Produk selected = null;
             if (saleProduct) {
-                int quantity = Integer.parseInt(jumlah.getText().trim());
-                Produk selected = findProduk(productName);
-                if (quantity <= 0 || selected == null || selected.getStok() < quantity) {
-                    throw new ValidasiException(selected == null ? "Produk tidak ditemukan." : "Stok produk tidak mencukupi.");
+                int quantity;
+                try {
+                    quantity = Integer.parseInt(jumlah.getText().trim());
+                } catch (NumberFormatException ex) {
+                    throw new ValidasiException("Jumlah unit harus berupa bilangan bulat positif.");
+                }
+                selected = findProduk(null, productName);
+                if (selected == null) {
+                    throw new ValidasiException("Produk tidak ditemukan.");
+                }
+                if (quantity <= 0) {
+                    throw new ValidasiException("Jumlah unit harus lebih dari 0.");
+                }
+                int stokTersedia = selected.getStok();
+                if (edit && existing.getJumlahProduk() > 0 && cocokProduk(selected, existing)) {
+                    stokTersedia += existing.getJumlahProduk();
+                }
+                if (stokTersedia < quantity) {
+                    throw new ValidasiException("Stok " + selected.getNama()
+                        + " tidak mencukupi (tersedia " + stokTersedia + ", diminta " + quantity + ").");
                 }
                 value = selected.getHargaJual() * quantity;
-                t = new Transaksi(tanggal, "Pemasukan", "Penjualan", value,
-                    selected.getHpp() * quantity, ket.getText(), selected.getNama(), quantity);
+                double hppTotal = selected.getHpp() * quantity;
+                t = new Transaksi(edit ? existing.getId() : null, tanggal, "Pemasukan",
+                    edit ? existing.getKategoriId() : null, "Penjualan", value,
+                    hppTotal, ket.getText(), selected.getId(), selected.getNama(), quantity);
             } else {
                 value = parseNominal(nominal.getText());
                 if (value <= 0) throw new ValidasiException("Nominal harus lebih dari 0.");
-                t = new Transaksi(tanggal, (String) jenis.getSelectedItem(),
-                    (String) kat.getSelectedItem(), value, ket.getText());
+                t = new Transaksi(edit ? existing.getId() : null, tanggal,
+                    (String) jenis.getSelectedItem(),
+                    edit ? existing.getKategoriId() : null,
+                    (String) kat.getSelectedItem(), value, 0, ket.getText(), null, "", 0);
             }
 
             if (edit) {
+                kembalikanStokJikaPenjualanImpor(existing);
+                if (saleProduct) kurangiStokUntukPenjualanImpor(t);
                 f.transaksi.set(index, t);                       // 1) data utama
                 Object[] data = rowData(t);                      // 2) tampilan
                 for (int c = 0; c < data.length; c++) model.setValueAt(data[c], index, c);
@@ -289,13 +316,32 @@ public class TransaksiPanel extends JPanel {
                 JOptionPane.showMessageDialog(this, edit
                     ? "Transaksi berhasil diubah dan disinkronkan."
                     : "Transaksi berhasil disimpan dan disinkronkan."));
+        } catch (ValidasiException ex) {
+            JOptionPane.showMessageDialog(this, ex.getMessage(), "Validasi", JOptionPane.WARNING_MESSAGE);
         } catch (NumberFormatException ex) {
             JOptionPane.showMessageDialog(this, "Nominal harus berupa angka.", "Validasi", JOptionPane.WARNING_MESSAGE);
         }
     }
 
-    private Produk findProduk(String name) {
-        for (Produk item : f.produk) if (item.getNama().equalsIgnoreCase(name)) return item;
+    private boolean cocokProduk(Produk p, Transaksi t) {
+        if (p == null || t == null) return false;
+        if (t.getProdukId() != null && !t.getProdukId().isEmpty()) {
+            return p.getId().equals(t.getProdukId());
+        }
+        return !t.getProduk().isEmpty() && p.getNama().equalsIgnoreCase(t.getProduk());
+    }
+
+    private Produk findProduk(String id, String name) {
+        if (id != null && !id.trim().isEmpty()) {
+            for (Produk item : f.produk) {
+                if (id.trim().equals(item.getId())) return item;
+            }
+        }
+        if (name != null && !name.trim().isEmpty()) {
+            for (Produk item : f.produk) {
+                if (item.getNama().equalsIgnoreCase(name.trim())) return item;
+            }
+        }
         return null;
     }
 
@@ -303,21 +349,68 @@ public class TransaksiPanel extends JPanel {
         JFileChooser chooser = new JFileChooser();
         if (chooser.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) return;
         File raw = chooser.getSelectedFile();
-        File file = new File(raw.getAbsolutePath() + (pdf ? ".pdf" : ".xlsx"));
-        java.util.List<Object[]> rows = new ArrayList<>();
-        for (Transaksi item : f.transaksi) rows.add(new Object[]{item.getTanggal(), item.getJenis(), item.getKategori(), item.getNominal(), item.getHpp(), item.getProduk(), item.getJumlahProduk(), item.getKeterangan()});
+        String ext = pdf ? ".pdf" : ".xlsx";
+        File file = raw.getName().toLowerCase(Locale.ROOT).endsWith(ext)
+            ? raw : new File(raw.getAbsolutePath() + ext);
+
+        List<Transaksi> filtered = transaksiSesuaiFilter();
         try {
-            String[] headers = {"Tanggal", "Jenis", "Kategori", "Nominal", "HPP", "Produk", "Jumlah", "Keterangan"};
-            if (pdf) DataExportService.pdf(file, "Transaksi", headers, rows); else DataExportService.excel(file, "Transaksi", headers, rows);
+            if (pdf) {
+                PdfExportService.transaksi(file, filtered, filterPeriode.deskripsiPeriode());
+            } else {
+                List<Object[]> rows = new ArrayList<>();
+                for (Transaksi item : filtered) {
+                    rows.add(new Object[]{
+                        item.getTanggal(), item.getJenis(), item.getKategori(),
+                        item.getNominal(), item.getHpp(), item.getProduk(),
+                        item.getJumlahProduk(), item.getKeterangan()
+                    });
+                }
+                String[] headers = {"Tanggal", "Jenis", "Kategori", "Nominal", "HPP", "Produk", "Jumlah", "Keterangan"};
+                DataExportService.excel(file, "Transaksi", headers, rows);
+            }
             JOptionPane.showMessageDialog(this, "Data transaksi berhasil diekspor.");
-        } catch (IOException ex) { JOptionPane.showMessageDialog(this, "Ekspor gagal: " + ex.getMessage(), "Ekspor", JOptionPane.ERROR_MESSAGE); }
+        } catch (IOException ex) {
+            JOptionPane.showMessageDialog(this, "Ekspor gagal: " + ex.getMessage(),
+                "Ekspor", JOptionPane.ERROR_MESSAGE);
+        }
     }
 
-    /** Menerima "125000", "125.000", atau "Rp 125.000". Titik dianggap pemisah ribuan. */
-    private static double parseNominal(String text) {
-        String s = text.trim().replace("Rp", "").replace("rp", "").replace(" ", "")
-            .replace(".", "").replace(",", ".");
-        return Double.parseDouble(s);
+    private List<Transaksi> transaksiSesuaiFilter() {
+        String query = search.getText() == null ? "" : search.getText().trim().toLowerCase(Locale.ROOT);
+        List<Transaksi> result = new ArrayList<>();
+        for (Transaksi item : f.transaksi) {
+            if (!filterPeriode.cocok(item.getTanggal())) continue;
+            if (!query.isEmpty()) {
+                boolean match = item.getJenis().toLowerCase(Locale.ROOT).contains(query)
+                    || item.getKategori().toLowerCase(Locale.ROOT).contains(query)
+                    || item.getKeterangan().toLowerCase(Locale.ROOT).contains(query);
+                if (!match) continue;
+            }
+            result.add(item);
+        }
+        return result;
+    }
+
+    /** Menerima "125000", "125.000", "125.000,50", atau "Rp 125.000". */
+    static double parseNominal(String text) {
+        String s = text == null ? "" : text.trim()
+            .replace("Rp", "").replace("rp", "").replace(" ", "");
+        if (s.isEmpty()) {
+            throw new ValidasiException("Nominal tidak boleh kosong.");
+        }
+        if (s.matches("-?\\d{1,3}(\\.\\d{3})+")) {
+            s = s.replace(".", "");
+        } else if (s.contains(".") && s.contains(",")) {
+            s = s.replace(".", "").replace(",", ".");
+        } else if (s.contains(",")) {
+            s = s.replace(",", ".");
+        }
+        double value = Double.parseDouble(s);
+        if (Double.isNaN(value) || Double.isInfinite(value)) {
+            throw new ValidasiException("Nominal harus berupa angka yang valid.");
+        }
+        return value;
     }
 
     /** 125000.0 -> "125000" (tanpa ".0" dan tanpa notasi ilmiah). */
@@ -361,9 +454,12 @@ public class TransaksiPanel extends JPanel {
                 if (ok == JOptionPane.OK_OPTION) {
                     periksaKecukupanStok(imported);
                     for (Transaksi t : imported) {
-                        kurangiStokUntukPenjualanImpor(t);
-                        f.transaksi.add(t);
-                        row(t);
+                        Produk matched = findProduk(null, t.getProduk());
+                        Transaksi linked = matched != null
+                            ? t.withProdukRef(matched.getId(), matched.getNama()) : t;
+                        kurangiStokUntukPenjualanImpor(linked);
+                        f.transaksi.add(linked);
+                        row(linked);
                     }
                     f.importedFiles.add(path);
                     f.actualDataImported = true;
@@ -382,6 +478,10 @@ public class TransaksiPanel extends JPanel {
         java.util.Map<String, Integer> quantities = new java.util.HashMap<>();
         for (Transaksi transaction : imported) {
             String key = transaction.getProduk().trim().toLowerCase(java.util.Locale.ROOT);
+            if (!key.isEmpty() && findProduk(null, transaction.getProduk()) == null) {
+                throw new ValidasiException("Produk \"" + transaction.getProduk()
+                    + "\" belum terdaftar di menu Produk dan HPP.");
+            }
             quantities.put(key, quantities.containsKey(key) ? quantities.get(key)
                 + transaction.getJumlahProduk() : transaction.getJumlahProduk());
         }
@@ -396,22 +496,23 @@ public class TransaksiPanel extends JPanel {
 
     private void kurangiStokUntukPenjualanImpor(Transaksi transaction) {
         if (transaction.getJumlahProduk() <= 0) return;
-        for (Produk product : f.produk) {
-            if (product.getNama().equalsIgnoreCase(transaction.getProduk())) {
-                product.kurangiStok(transaction.getJumlahProduk());
-                return;
-            }
+        Produk product = findProduk(transaction.getProdukId(), transaction.getProduk());
+        if (product == null) {
+            throw new ValidasiException("Produk " + transaction.getProduk() + " tidak ditemukan.");
         }
-        throw new ValidasiException("Produk " + transaction.getProduk() + " tidak ditemukan.");
+        product.kurangiStok(transaction.getJumlahProduk());
     }
 
     private void kembalikanStokJikaPenjualanImpor(Transaksi transaction) {
-        if (transaction.getJumlahProduk() <= 0 || transaction.getProduk().isEmpty()) return;
-        for (Produk product : f.produk) {
-            if (product.getNama().equalsIgnoreCase(transaction.getProduk())) {
-                product.tambahStok(transaction.getJumlahProduk());
-                return;
-            }
+        if (transaction.getJumlahProduk() <= 0
+                && (transaction.getProdukId() == null || transaction.getProdukId().isEmpty())
+                && transaction.getProduk().isEmpty()) {
+            return;
+        }
+        if (transaction.getJumlahProduk() <= 0) return;
+        Produk product = findProduk(transaction.getProdukId(), transaction.getProduk());
+        if (product != null) {
+            product.tambahStok(transaction.getJumlahProduk());
         }
     }
 }

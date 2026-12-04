@@ -1,5 +1,7 @@
 package warungaju;
 
+import java.util.UUID;
+
 /**
  * Representasi satu produk UMKM.
  *
@@ -9,6 +11,7 @@ package warungaju;
  */
 public class Produk implements Perhitungan {
 
+    private final String id;
     private String nama;
     private double biayaProduksi;
     private double hargaJual;
@@ -17,7 +20,11 @@ public class Produk implements Perhitungan {
 
     // biayaProduksi adalah biaya untuk membuat SATU unit.
     public Produk(String nama, double biayaProduksi, double hargaJual, int stok) {
+        this(null, nama, biayaProduksi, hargaJual, stok);
+    }
 
+    public Produk(String id, String nama, double biayaProduksi, double hargaJual, int stok) {
+        this.id = (id == null || id.trim().isEmpty()) ? UUID.randomUUID().toString() : id.trim();
         this.nama = periksaNama(nama);
         this.biayaProduksi = periksaBiaya(biayaProduksi);
         this.hargaJual = periksaHargaJual(hargaJual);
@@ -27,11 +34,15 @@ public class Produk implements Perhitungan {
     // Dipertahankan agar kode lama tetap jalan; nilai jumlah produksi diabaikan.
     public Produk(String nama, double biayaProduksi, double hargaJual,
                   int stok, int jumlahProduksi) {
-        this(nama, biayaProduksi, hargaJual, stok);
+        this(null, nama, biayaProduksi, hargaJual, stok);
     }
 
 
     // ---------- Getter ----------
+
+    public String getId() {
+        return id;
+    }
 
     public String getNama() {
         return nama;

@@ -276,10 +276,30 @@ public class SupabaseClient {
 
     public WorkspaceData loadWorkspace(AuthSession session) throws IOException {
         requireSession(session);
+        WorkspaceData data = null;
+        try {
+            String response = send("POST", "/rest/v1/rpc/load_workspace_3nf", "{}", session);
+            if (response != null && !response.trim().isEmpty() && !"null".equals(response.trim())) {
+                JsonElement parsed = JsonParser.parseString(response);
+                if (parsed.isJsonObject()) {
+                    data = GSON.fromJson(parsed, WorkspaceData.class);
+                }
+            }
+        } catch (SupabaseApiException ex) {
+            if (ex.getHttpStatus() != HttpURLConnection.HTTP_NOT_FOUND) {
+                throw ex;
+            }
+            data = loadLegacyWorkspace(session);
+        }
+        if (data == null) data = new WorkspaceData();
+        data.normalize();
+        return data;
+    }
+
+    private WorkspaceData loadLegacyWorkspace(AuthSession session) throws IOException {
         String response = send("GET",
             "/rest/v1/umkm_workspaces?select=payload&limit=1", null, session);
         JsonArray rows = arrayFrom(response);
-        WorkspaceData data = new WorkspaceData();
         if (!rows.isEmpty()) {
             JsonElement row = rows.get(0);
             if (!row.isJsonObject()) {
@@ -289,11 +309,9 @@ public class SupabaseClient {
             if (payload == null || payload.isJsonNull() || !payload.isJsonObject()) {
                 throw new IOException("Payload workspace dari Supabase tidak valid.");
             }
-            data = GSON.fromJson(payload, WorkspaceData.class);
+            return GSON.fromJson(payload, WorkspaceData.class);
         }
-        if (data == null) data = new WorkspaceData();
-        data.normalize();
-        return data;
+        return new WorkspaceData();
     }
 
     public void saveWorkspace(AuthSession session, WorkspaceData data) throws IOException {
@@ -301,11 +319,25 @@ public class SupabaseClient {
         if (data == null) {
             throw new IOException("Data workspace tidak boleh kosong.");
         }
-        JsonObject row = new JsonObject();
-        row.addProperty("user_id", session.userId);
-        row.add("payload", GSON.toJsonTree(data));
-        send("POST", "/rest/v1/umkm_workspaces?on_conflict=user_id",
-            GSON.toJson(row), session, "resolution=merge-duplicates,return=minimal");
+        JsonObject payload = GSON.toJsonTree(data).getAsJsonObject();
+        if (payload.has("cashFlow") && payload.get("cashFlow").isJsonObject()) {
+            payload.getAsJsonObject("cashFlow").remove("forecastResult");
+        }
+        JsonObject rpcBody = new JsonObject();
+        rpcBody.add("p_payload", payload);
+        try {
+            send("POST", "/rest/v1/rpc/save_workspace_3nf",
+                GSON.toJson(rpcBody), session, "return=minimal");
+        } catch (SupabaseApiException ex) {
+            if (ex.getHttpStatus() != HttpURLConnection.HTTP_NOT_FOUND) {
+                throw ex;
+            }
+            JsonObject row = new JsonObject();
+            row.addProperty("user_id", session.userId);
+            row.add("payload", payload);
+            send("POST", "/rest/v1/umkm_workspaces?on_conflict=user_id",
+                GSON.toJson(row), session, "resolution=merge-duplicates,return=minimal");
+        }
     }
 
     private void requireSession(AuthSession session) throws IOException {

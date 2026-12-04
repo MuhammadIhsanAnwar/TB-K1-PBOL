@@ -36,6 +36,15 @@ public class LaporanKeuangan {
         return result;
     }
 
+    /** Laporan periode yang menyertakan modal awal bulan ke dalam kas. */
+    public List<Laporan> semua(List<Transaksi> data, double modalAwal) {
+        List<Laporan> result = new ArrayList<>();
+        result.add(new LaporanLabaRugi(data));
+        result.add(new LaporanArusKas(data, modalAwal));
+        result.add(new LaporanNeraca(data, produk, modalAwal));
+        return result;
+    }
+
     public double pemasukan() {
         return new LaporanArusKas(transaksi).baris().get(0).nilai;
     }
