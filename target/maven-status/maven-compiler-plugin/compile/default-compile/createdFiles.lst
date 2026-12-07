@@ -58,6 +58,7 @@ warungaju\WorkspaceData$CashFlowSettings.class
 warungaju\AuthSession.class
 warungaju\LaporanNeraca.class
 warungaju\PengeluaranPanel.class
+warungaju\DataExportService.class
 warungaju\AuthFrame$8.class
 warungaju\Laporan$Baris.class
 warungaju\ProdukPanel.class
@@ -82,6 +83,7 @@ warungaju\SampleSalesWorkbook.class
 warungaju\PengeluaranPanel$1.class
 warungaju\MainFrame.class
 warungaju\UI$OutlineButton.class
+warungaju\UI$PagedTable.class
 warungaju\SupabaseJdbcServer$1.class
 warungaju\Transaksi.class
 warungaju\AppUser.class
@@ -97,6 +99,7 @@ warungaju\UI$6.class
 warungaju\WorkspaceData$ProductData.class
 warungaju\ExcelService.class
 warungaju\AdminFrame.class
+warungaju\TransaksiPanel$3.class
 warungaju\SimulasiBisnis$Result.class
 warungaju\StartupFrame.class
 warungaju\AdminFrame$5.class
