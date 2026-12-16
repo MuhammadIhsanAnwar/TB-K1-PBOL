@@ -304,8 +304,8 @@ public class TransaksiPanel extends JPanel {
     }
 
     private void importExcel() {
-        JFileChooser c = new JFileChooser();
-        if (c.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
+        JFileChooser c = ImportFileChooser.create();
+        if (ImportFileChooser.showOpenDialog(this, c) == JFileChooser.APPROVE_OPTION) {
             try {
                 String path = c.getSelectedFile().getCanonicalPath();
                 if (f.importedFiles.contains(path)) {

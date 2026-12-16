@@ -146,9 +146,15 @@ class SupabaseClientTest {
     void workspaceLoadsAndUpsertsThroughRlsProtectedPostgrest() throws Exception {
         WorkspaceData loaded = client.loadWorkspace(session());
         assertTrue(loaded.actualDataImported);
+        assertEquals("biaya * 1.2", loaded.hppFormula);
+        assertEquals(12000, loaded.balanceSheet.liabilities, 0.001);
+        assertEquals(30000, loaded.balanceSheet.equity, 0.001);
 
         WorkspaceData toSave = new WorkspaceData();
         toSave.actualDataImported = true;
+        toSave.hppFormula = "(biaya + 500) * 1.1";
+        toSave.balanceSheet.liabilities = 15000.0;
+        toSave.balanceSheet.equity = 25000.0;
         client.saveWorkspace(session(), toSave);
 
         Request load = requests.get(0);
@@ -162,6 +168,12 @@ class SupabaseClientTest {
         JsonObject savedRow = JsonParser.parseString(save.body).getAsJsonObject();
         assertEquals(USER_ID, savedRow.get("user_id").getAsString());
         assertTrue(savedRow.getAsJsonObject("payload").get("actualDataImported").getAsBoolean());
+        assertEquals("(biaya + 500) * 1.1",
+            savedRow.getAsJsonObject("payload").get("hppFormula").getAsString());
+        JsonObject savedBalanceSheet = savedRow.getAsJsonObject("payload")
+            .getAsJsonObject("balanceSheet");
+        assertEquals(15000, savedBalanceSheet.get("liabilities").getAsDouble(), 0.001);
+        assertEquals(25000, savedBalanceSheet.get("equity").getAsDouble(), 0.001);
     }
 
     @Test
@@ -179,6 +191,44 @@ class SupabaseClientTest {
             assertEquals("Bearer user-access-token", request.authorization);
             assertEquals("test-publishable-key", request.apiKey);
         }
+    }
+
+    @Test
+    void bulkDeleteCallsTheAdminRpcForEverySelectedAccount() throws Exception {
+        String secondUserId = "c902bc66-ea32-4bd0-84d4-f937b2936f4b";
+
+        int deleted = client.deleteUsers(session(),
+            java.util.Arrays.asList(USER_ID, secondUserId));
+
+        assertEquals(2, deleted);
+        assertEquals(2, requests.size());
+        for (Request request : requests) {
+            assertEquals("/rest/v1/rpc/admin_delete_user", request.path);
+            assertEquals("Bearer user-access-token", request.authorization);
+        }
+        assertEquals(USER_ID, JsonParser.parseString(requests.get(0).body).getAsJsonObject()
+            .get("p_user_id").getAsString());
+        assertEquals(secondUserId, JsonParser.parseString(requests.get(1).body).getAsJsonObject()
+            .get("p_user_id").getAsString());
+    }
+
+    @Test
+    void restoresSessionUsingTheSupabaseRefreshTokenEndpoint() throws Exception {
+        tokenResponseStatus = 200;
+        tokenResponseBody = "{\"access_token\":\"restored-access-token\","
+            + "\"refresh_token\":\"rotated-refresh-token\",\"expires_in\":3600,"
+            + "\"user\":{\"id\":\"" + USER_ID + "\","
+            + "\"email\":\"pemilik@example.id\","
+            + "\"email_confirmed_at\":\"2026-01-01T00:00:00Z\"}}";
+
+        AuthSession restored = client.refreshSession("saved-refresh-token");
+
+        assertEquals("restored-access-token", restored.accessToken);
+        assertEquals("rotated-refresh-token", restored.refreshToken);
+        assertEquals("/auth/v1/token", requests.get(0).path);
+        assertEquals("grant_type=refresh_token", requests.get(0).query);
+        assertEquals("saved-refresh-token", JsonParser.parseString(requests.get(0).body)
+            .getAsJsonObject().get("refresh_token").getAsString());
     }
 
     @Test
@@ -314,7 +364,9 @@ class SupabaseClientTest {
                 + "\"verified_at\":\"2026-01-01T00:00:00Z\"}]");
         } else if ("/rest/v1/umkm_workspaces".equals(path)
                 && "GET".equals(exchange.getRequestMethod())) {
-            respond(exchange, 200, "[{\"payload\":{\"actualDataImported\":true}}]");
+            respond(exchange, 200,
+                "[{\"payload\":{\"actualDataImported\":true,\"hppFormula\":\"biaya * 1.2\","
+                   + "\"balanceSheet\":{\"liabilities\":12000,\"equity\":30000}}}]");
         } else {
             respond(exchange, 204, "");
         }

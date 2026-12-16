@@ -107,6 +107,16 @@ public class SupabaseClient {
         return session;
     }
 
+    public AuthSession refreshSession(String refreshToken) throws IOException {
+        if (refreshToken == null || refreshToken.trim().isEmpty()) {
+            throw new IOException("Token pemulihan sesi tidak tersedia.");
+        }
+        JsonObject body = new JsonObject();
+        body.addProperty("refresh_token", refreshToken);
+        return sessionFrom(send("POST", "/auth/v1/token?grant_type=refresh_token",
+            GSON.toJson(body), null));
+    }
+
     public AuthSession signUp(String fullName, String email, String password) throws IOException {
         JsonObject body = new JsonObject();
         body.addProperty("email", email.trim());
@@ -274,6 +284,27 @@ public class SupabaseClient {
         send("POST", "/rest/v1/rpc/admin_delete_user", GSON.toJson(body), session);
     }
 
+    public int deleteUsers(AuthSession session, List<String> userIds) throws IOException {
+        requireSession(session);
+        if (userIds == null || userIds.isEmpty()) {
+            throw new IOException("Pilih setidaknya satu akun untuk dihapus.");
+        }
+        int deleted = 0;
+        for (String userId : userIds) {
+            try {
+                deleteUser(session, userId);
+                deleted++;
+            } catch (IOException ex) {
+                if (deleted > 0) {
+                    throw new IOException("Sebanyak " + deleted
+                        + " akun berhasil dihapus sebelum proses gagal: " + ex.getMessage(), ex);
+                }
+                throw ex;
+            }
+        }
+        return deleted;
+    }
+
     public WorkspaceData loadWorkspace(AuthSession session) throws IOException {
         requireSession(session);
         String response = send("GET",
@@ -345,13 +376,11 @@ public class SupabaseClient {
                 || session.expiresAt > System.currentTimeMillis() + 60000L) {
             return;
         }
-        JsonObject body = new JsonObject();
-        body.addProperty("refresh_token", session.refreshToken);
-        AuthSession refreshed = sessionFrom(send("POST",
-            "/auth/v1/token?grant_type=refresh_token", GSON.toJson(body), null));
+        AuthSession refreshed = refreshSession(session.refreshToken);
         session.accessToken = refreshed.accessToken;
         session.refreshToken = refreshed.refreshToken;
         session.expiresAt = refreshed.expiresAt;
+        AuthSessionStore.saveRefreshToken(refreshed.refreshToken);
     }
 
     private String send(String method, String path, String body, AuthSession session)

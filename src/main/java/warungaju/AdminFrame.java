@@ -7,12 +7,15 @@ import java.awt.FontMetrics;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.GridLayout;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutionException;
@@ -29,6 +32,7 @@ import javax.swing.RowFilter;
 import javax.swing.RowSorter;
 import javax.swing.SortOrder;
 import javax.swing.JTable;
+import javax.swing.Timer;
 import javax.swing.SwingWorker;
 import javax.swing.WindowConstants;
 import javax.swing.table.DefaultTableCellRenderer;
@@ -47,9 +51,14 @@ public class AdminFrame extends JFrame {
     private static final DateTimeFormatter WIB_FORMAT =
         DateTimeFormatter.ofPattern("dd-MM-yyyy HH:mm:ss 'WIB'", Locale.ROOT)
             .withZone(WIB_ZONE);
+    private static final DateTimeFormatter CLOCK_FORMAT =
+        DateTimeFormatter.ofPattern("EEEE, dd MMMM yyyy HH:mm:ss 'WIB'",
+            new Locale("id", "ID")).withZone(WIB_ZONE);
 
     private final SupabaseClient client;
     private final AuthSession session;
+    private final JLabel clockLabel = new JLabel();
+    private final Timer clockTimer = new Timer(1000, event -> updateClock());
     private final DefaultTableModel model = new DefaultTableModel(
         new String[]{"Nomor", "Email", "Nama", "Role", "Status", "Terakhir aktif",
             "Dibuat", "Diverifikasi", "ID internal"}, 0) {
@@ -61,7 +70,7 @@ public class AdminFrame extends JFrame {
     private final JButton refreshButton = UI.button("Muat Ulang");
     private final JButton changePasswordButton = UI.secondaryButton("Ubah Kata Sandi Saya");
     private final JButton toggleButton = UI.secondaryButton("Aktifkan / Nonaktifkan");
-    private final JButton deleteButton = UI.secondaryButton("Hapus Akun");
+    private final JButton deleteButton = UI.secondaryButton("Hapus Akun Terpilih");
     private final JComboBox<String> sortOptions = new JComboBox<>(new String[]{
         "Nama (A-Z)", "Nama (Z-A)", "Dibuat (terbaru)", "Dibuat (terlama)",
         "Terakhir aktif (terbaru)", "Terakhir aktif (terlama)"
@@ -81,7 +90,21 @@ public class AdminFrame extends JFrame {
         this.session = session;
         setTitle("Warung Aju - Super Admin");
         setIconImages(UI.windowIcons());
-        setDefaultCloseOperation(WindowConstants.EXIT_ON_CLOSE);
+        setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
+        addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowClosing(WindowEvent event) {
+                int answer = JOptionPane.showConfirmDialog(AdminFrame.this,
+                    "Tutup aplikasi?",
+                    "Konfirmasi keluar", JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE);
+                if (answer == JOptionPane.YES_OPTION) dispose();
+            }
+
+            @Override
+            public void windowClosed(WindowEvent event) {
+                clockTimer.stop();
+            }
+        });
         setSize(1240, 780);
         setMinimumSize(new java.awt.Dimension(1080, 660));
         setLocationRelativeTo(null);
@@ -102,10 +125,21 @@ public class AdminFrame extends JFrame {
         JPanel identity = new JPanel(new BorderLayout(16, 0));
         identity.setOpaque(false);
         identity.add(brand, BorderLayout.WEST);
+        JPanel accountInfo = new JPanel();
+        accountInfo.setOpaque(false);
+        accountInfo.setLayout(new javax.swing.BoxLayout(accountInfo,
+            javax.swing.BoxLayout.Y_AXIS));
+        clockLabel.setForeground(UI.TEXT_LIGHT);
+        clockLabel.setFont(new Font(UI.FONT, Font.BOLD, 14));
+        clockLabel.setHorizontalAlignment(JLabel.RIGHT);
+        clockLabel.setAlignmentX(Component.RIGHT_ALIGNMENT);
         JLabel emailLabel = new JLabel(user.email);
         emailLabel.setForeground(UI.TEXT_MUTED);
         emailLabel.setFont(new Font(UI.FONT, Font.PLAIN, 13));
-        identity.add(emailLabel, BorderLayout.EAST);
+        emailLabel.setAlignmentX(Component.RIGHT_ALIGNMENT);
+        accountInfo.add(clockLabel);
+        accountInfo.add(emailLabel);
+        identity.add(accountInfo, BorderLayout.EAST);
         header.add(identity, BorderLayout.NORTH);
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
         actions.setOpaque(false);
@@ -117,9 +151,11 @@ public class AdminFrame extends JFrame {
         actions.add(logout);
         header.add(actions, BorderLayout.SOUTH);
         root.add(header, BorderLayout.NORTH);
+        updateClock();
+        clockTimer.start();
 
         table = new JTable(model);
-        table.setSelectionMode(javax.swing.ListSelectionModel.SINGLE_SELECTION);
+        table.setSelectionMode(javax.swing.ListSelectionModel.MULTIPLE_INTERVAL_SELECTION);
         table.getSelectionModel().addListSelectionListener(event -> updateSelectionActions());
         UI.styleTable(table);
         table.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
@@ -143,9 +179,9 @@ public class AdminFrame extends JFrame {
         filterBar.add(sortLabel);
         sortOptions.setPreferredSize(new java.awt.Dimension(220, 42));
         filterBar.add(sortOptions);
-        JLabel timeZoneLabel = new JLabel("Waktu ditampilkan dalam WIB (UTC+7)");
-        timeZoneLabel.setForeground(UI.TEXT_MUTED);
-        filterBar.add(timeZoneLabel);
+        JLabel selectionHint = new JLabel("Ctrl/Shift + klik untuk memilih beberapa akun");
+        selectionHint.setForeground(UI.TEXT_MUTED);
+        filterBar.add(selectionHint);
         tablePanel.add(filterBar, BorderLayout.NORTH);
         JScrollPane tableScrollPane = UI.scrollPane(table);
         tableScrollPane.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_AS_NEEDED);
@@ -337,10 +373,11 @@ public class AdminFrame extends JFrame {
         if (table == null) return;
         int row = table.getSelectedRow();
         boolean validSelection = row >= 0;
+        boolean singleSelection = table.getSelectedRowCount() == 1;
         boolean superAdmin = validSelection
             && "super_admin".equals(model.getValueAt(table.convertRowIndexToModel(row), 3));
-        toggleButton.setEnabled(actionsEnabled && validSelection && !superAdmin);
-        deleteButton.setEnabled(actionsEnabled && validSelection && !superAdmin);
+        toggleButton.setEnabled(actionsEnabled && singleSelection && !superAdmin);
+        deleteButton.setEnabled(actionsEnabled && validSelection);
     }
 
     /** Mengembalikan {id, email, role, status} baris terpilih, atau null bila tidak valid. */
@@ -426,6 +463,15 @@ public class AdminFrame extends JFrame {
         return instant == null ? "" : WIB_FORMAT.format(instant);
     }
 
+    static String formatClock(Instant instant) {
+        if (instant == null) throw new IllegalArgumentException("Waktu tidak boleh kosong.");
+        return CLOCK_FORMAT.format(instant);
+    }
+
+    private void updateClock() {
+        clockLabel.setText(formatClock(Instant.now()));
+    }
+
     private class RowNumberRenderer extends DefaultTableCellRenderer {
         @Override
         public Component getTableCellRendererComponent(JTable source, Object value,
@@ -471,18 +517,75 @@ public class AdminFrame extends JFrame {
     }
 
     private void deleteSelectedUser() {
-        final String[] selected = selectedUser();
+        final List<String[]> selected = selectedUsers();
         if (selected == null) return;
-        if ("super_admin".equals(selected[2])) {
-            JOptionPane.showMessageDialog(this, "Akun Super Admin tidak dapat dihapus dari panel ini.");
-            return;
+        for (String[] user : selected) {
+            if ("super_admin".equals(user[2])) {
+                JOptionPane.showMessageDialog(this,
+                    "Akun Super Admin tidak dapat dihapus dari panel ini. "
+                        + "Hapus pilihan akun Super Admin terlebih dahulu.");
+                return;
+            }
+        }
+        StringBuilder emails = new StringBuilder();
+        for (String[] user : selected) {
+            if (emails.length() > 0) emails.append("\n");
+            emails.append("• ").append(user[1]);
         }
         int answer = JOptionPane.showConfirmDialog(this,
-            "Hapus PERMANEN akun " + selected[1] + " beserta seluruh data keuangannya?\n"
-                + "Tindakan ini tidak dapat dibatalkan.",
-            "Hapus akun", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
+            "Hapus PERMANEN " + selected.size() + " akun berikut beserta seluruh data "
+                + "keuangannya?\n" + emails + "\nTindakan ini tidak dapat dibatalkan.",
+            "Hapus akun terpilih", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
         if (answer != JOptionPane.YES_OPTION) return;
-        runAction(() -> client.deleteUser(session, selected[0]));
+
+        List<String> userIds = new ArrayList<>();
+        for (String[] user : selected) userIds.add(user[0]);
+        setActionsEnabled(false);
+        new SwingWorker<Integer, Void>() {
+            @Override
+            protected Integer doInBackground() throws Exception {
+                return client.deleteUsers(session, userIds);
+            }
+
+            @Override
+            protected void done() {
+                try {
+                    int deleted = get();
+                    JOptionPane.showMessageDialog(AdminFrame.this,
+                        deleted + " akun berhasil dihapus.");
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                    showActionError(ex);
+                } catch (ExecutionException ex) {
+                    showActionError(ex.getCause());
+                } finally {
+                    loadUsers();
+                }
+            }
+        }.execute();
+    }
+
+    private List<String[]> selectedUsers() {
+        int[] rows = table.getSelectedRows();
+        if (rows.length == 0) {
+            JOptionPane.showMessageDialog(this, "Pilih satu atau beberapa akun pada tabel.");
+            return null;
+        }
+        List<String[]> selected = new ArrayList<>();
+        for (int row : rows) {
+            int modelRow = table.convertRowIndexToModel(row);
+            String id = String.valueOf(model.getValueAt(modelRow, INTERNAL_ID_COLUMN));
+            try {
+                java.util.UUID.fromString(id);
+            } catch (IllegalArgumentException ex) {
+                JOptionPane.showMessageDialog(this, "Pilihan memuat baris yang bukan data akun.");
+                return null;
+            }
+            selected.add(new String[]{id, String.valueOf(model.getValueAt(modelRow, 1)),
+                String.valueOf(model.getValueAt(modelRow, 3)),
+                String.valueOf(model.getValueAt(modelRow, 4))});
+        }
+        return selected;
     }
 
     private void changePassword() {
@@ -570,16 +673,46 @@ public class AdminFrame extends JFrame {
     }
 
     private void logout() {
-        try {
-            client.signOut(session);
-        } catch (java.io.IOException ex) {
-            JOptionPane.showMessageDialog(this,
-                "Sesi lokal ditutup, tetapi Supabase tidak dapat mengakhiri sesi: "
-                    + ex.getMessage(),
-                "Keluar", JOptionPane.WARNING_MESSAGE);
-        }
-        dispose();
-        new AuthFrame().setVisible(true);
+        int answer = JOptionPane.showConfirmDialog(this,
+            "Keluar dari akun Super Admin sekarang?",
+            "Konfirmasi keluar akun", JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE);
+        if (answer != JOptionPane.YES_OPTION) return;
+        setActionsEnabled(false);
+        new SwingWorker<Void, Void>() {
+            @Override
+            protected Void doInBackground() throws Exception {
+                client.signOut(session);
+                return null;
+            }
+
+            @Override
+            protected void done() {
+                String warning = null;
+                try {
+                    get();
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                    warning = "Proses keluar dari Supabase terhenti.";
+                } catch (ExecutionException ex) {
+                    Throwable cause = ex.getCause();
+                    warning = "Supabase tidak dapat mengakhiri sesi: "
+                        + (cause == null || cause.getMessage() == null
+                            ? "kesalahan tidak diketahui." : cause.getMessage());
+                }
+                try {
+                    AuthSessionStore.clear();
+                } catch (java.io.IOException ex) {
+                    warning = (warning == null ? "" : warning + "\n")
+                        + "Sesi lokal tidak dapat dihapus: " + ex.getMessage();
+                }
+                if (warning != null) {
+                    JOptionPane.showMessageDialog(AdminFrame.this, warning,
+                        "Keluar", JOptionPane.WARNING_MESSAGE);
+                }
+                dispose();
+                new AuthFrame(false).setVisible(true);
+            }
+        }.execute();
     }
 
     private void showError(Throwable error) {

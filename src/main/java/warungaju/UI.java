@@ -793,6 +793,8 @@ class UI {
 
     static JScrollPane scrollPane(JTable table) {
         JScrollPane pane = new RoundedScrollPane(table);
+        pane.getViewport().setOpaque(true);
+        pane.getViewport().setBackground(table.getBackground());
         pane.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_AS_NEEDED);
         pane.setVerticalScrollBarPolicy(JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED);
         return pane;
@@ -803,9 +805,17 @@ class UI {
         PagedTable state = new PagedTable(table);
         table.putClientProperty("warungaju.pagedTable", state);
         JScrollPane scroll = scrollPane(table);
-        // styleTable() memakai AUTO_RESIZE_OFF, sehingga tanpa lebar per kolom
-        // tabel tampil sebagai satu kolom sempit yang terpotong.
-        if (table.getAutoResizeMode() == JTable.AUTO_RESIZE_OFF) bagikanLebarKolom(table);
+        if (table.getAutoResizeMode() == JTable.AUTO_RESIZE_OFF) {
+            JViewport viewport = scroll.getViewport();
+            Runnable resizeColumns = () -> bagikanLebarKolom(table, viewport.getExtentSize().width);
+            viewport.addComponentListener(new ComponentAdapter() {
+                @Override
+                public void componentResized(ComponentEvent event) {
+                    resizeColumns.run();
+                }
+            });
+            SwingUtilities.invokeLater(resizeColumns);
+        }
         JPanel panel = new JPanel(new BorderLayout(0, 8));
         panel.setOpaque(false);
         panel.add(scroll, BorderLayout.CENTER);
@@ -814,14 +824,22 @@ class UI {
     }
 
     /** Isi lebar viewport secara merata ke seluruh kolom; kolom terakhir menyerap sisa. */
-    private static void bagikanLebarKolom(JTable table) {
+    private static void bagikanLebarKolom(JTable table, int viewportWidth) {
         TableColumnModel columns = table.getColumnModel();
         int count = columns.getColumnCount();
-        if (count == 0) return;
-        int viewport = table.getPreferredScrollableViewportSize().width;
-        if (viewport <= 0) viewport = 900;
-        int lebar = Math.max(90, viewport / count);
-        for (int i = 0; i < count; i++) columns.getColumn(i).setPreferredWidth(lebar);
+        if (count == 0 || viewportWidth <= 0) return;
+        int lebar = Math.max(90, viewportWidth / count);
+        int terpakai = 0;
+        for (int i = 0; i < count; i++) {
+            int lebarKolom = i == count - 1
+                ? Math.max(90, viewportWidth - terpakai)
+                : lebar;
+            columns.getColumn(i).setPreferredWidth(lebarKolom);
+            columns.getColumn(i).setWidth(lebarKolom);
+            terpakai += lebarKolom;
+        }
+        table.revalidate();
+        table.repaint();
     }
 
     static void setTableFilter(JTable table, RowFilter<TableModel, Integer> filter) {

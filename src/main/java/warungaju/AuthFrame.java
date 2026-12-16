@@ -31,6 +31,7 @@ import javax.swing.JPasswordField;
 import javax.swing.JProgressBar;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
+import javax.swing.SwingUtilities;
 import javax.swing.SwingWorker;
 import javax.swing.Timer;
 import javax.swing.WindowConstants;
@@ -106,6 +107,7 @@ public class AuthFrame extends JFrame {
     private Timer resendCooldownTimer;
     private int resendSecondsRemaining;
     private boolean busy;
+    private final Runnable startupLoadingDismissed;
 
     /** Panel dasar yang bisa di-scroll bila isi lebih tinggi dari jendela, tetap rata tengah bila muat. */
     private static class ScrollRoot extends JPanel implements javax.swing.Scrollable {
@@ -144,6 +146,15 @@ public class AuthFrame extends JFrame {
     }
 
     public AuthFrame() {
+        this(true, null);
+    }
+
+    AuthFrame(boolean restoreSessionOnOpen) {
+        this(restoreSessionOnOpen, null);
+    }
+
+    AuthFrame(boolean restoreSessionOnOpen, Runnable startupLoadingDismissed) {
+        this.startupLoadingDismissed = startupLoadingDismissed;
         setTitle("Warung Aju - Masuk");
         setDefaultCloseOperation(WindowConstants.EXIT_ON_CLOSE);
         setSize(660, 680);
@@ -301,6 +312,9 @@ public class AuthFrame extends JFrame {
                 updateEmailFormatIndicator();
             }
         });
+        if (restoreSessionOnOpen) {
+            SwingUtilities.invokeLater(this::restoreSavedSession);
+        }
     }
 
     private JPanel loginPanel() {
@@ -1136,21 +1150,111 @@ public class AuthFrame extends JFrame {
             protected void done() {
                 try {
                     AccountData account = get();
+                    try {
+                        AuthSessionStore.save(session);
+                    } catch (java.io.IOException ex) {
+                        JOptionPane.showMessageDialog(AuthFrame.this,
+                            "Login berhasil, tetapi sesi tidak dapat disimpan untuk dibuka "
+                                + "kembali otomatis: " + ex.getMessage(),
+                            "Sesi tidak tersimpan", JOptionPane.WARNING_MESSAGE);
+                    }
                     JFrame next = "super_admin".equals(account.user.role)
                         ? new AdminFrame(client, session, account.user)
                         : new MainFrame(client, session, account.user, account.workspace);
                     next.setVisible(true);
                     dispose();
+                    dismissStartupLoading();
                 } catch (InterruptedException ex) {
                     Thread.currentThread().interrupt();
                     setBusy(false);
                     showError(ex);
+                    showLoginAfterStartupRestore();
                 } catch (ExecutionException ex) {
                     setBusy(false);
                     showError(ex.getCause());
+                    showLoginAfterStartupRestore();
                 }
             }
         }.execute();
+    }
+
+    void restoreSavedSessionFromStartup() {
+        restoreSavedSession();
+    }
+
+    private void restoreSavedSession() {
+        final String refreshToken;
+        try {
+            refreshToken = AuthSessionStore.loadRefreshToken();
+        } catch (java.io.IOException ex) {
+            showError(ex);
+            showLoginAfterStartupRestore();
+            return;
+        }
+        if (refreshToken == null || refreshToken.trim().isEmpty()) {
+            showLoginAfterStartupRestore();
+            return;
+        }
+
+        setBusy(true);
+        loginButton.setText("Memulihkan sesi...");
+        new SwingWorker<AuthSession, Void>() {
+            @Override
+            protected AuthSession doInBackground() throws Exception {
+                return client.refreshSession(refreshToken);
+            }
+
+            @Override
+            protected void done() {
+                setBusy(false);
+                loginButton.setText("Masuk");
+                try {
+                    AuthSession restored = get();
+                    try {
+                        AuthSessionStore.save(restored);
+                    } catch (java.io.IOException ex) {
+                        JOptionPane.showMessageDialog(AuthFrame.this,
+                            "Sesi berhasil dipulihkan, tetapi token terbaru tidak dapat "
+                                + "disimpan untuk penggunaan berikutnya: " + ex.getMessage(),
+                            "Sesi tidak tersimpan", JOptionPane.WARNING_MESSAGE);
+                    }
+                    openAccount(restored);
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                    showError(ex);
+                    showLoginAfterStartupRestore();
+                } catch (ExecutionException ex) {
+                    Throwable cause = ex.getCause();
+                    if (cause instanceof SupabaseClient.SupabaseApiException) {
+                        int status = ((SupabaseClient.SupabaseApiException) cause)
+                            .getHttpStatus();
+                        if (status == 400 || status == 401 || status == 403) {
+                            try {
+                                AuthSessionStore.clear();
+                            } catch (java.io.IOException clearError) {
+                                cause = new java.io.IOException(
+                                    (cause.getMessage() == null ? "Sesi tidak valid." :
+                                        cause.getMessage())
+                                        + "\nSesi tersimpan juga tidak dapat dihapus: "
+                                        + clearError.getMessage(), cause);
+                            }
+                        }
+                    }
+                    showError(cause);
+                    showLoginAfterStartupRestore();
+                }
+            }
+        }.execute();
+    }
+
+    private void showLoginAfterStartupRestore() {
+        if (startupLoadingDismissed == null) return;
+        setVisible(true);
+        dismissStartupLoading();
+    }
+
+    private void dismissStartupLoading() {
+        if (startupLoadingDismissed != null) startupLoadingDismissed.run();
     }
 
     private void setBusy(boolean busy) {

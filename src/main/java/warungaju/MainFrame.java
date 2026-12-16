@@ -1,11 +1,14 @@
 package warungaju;
 
 import java.awt.*;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import java.util.*;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.ExecutionException;
 import javax.swing.*;
 
 /**
@@ -20,7 +23,7 @@ public class MainFrame extends JFrame {
     final java.util.List<Produk> produk = new ArrayList<>();
     final Set<String> importedFiles = new HashSet<>();
     boolean actualDataImported;
-    final LaporanKeuangan laporan = new LaporanKeuangan(transaksi, produk);
+    final LaporanKeuangan laporan;
     final SupabaseClient supabase;
     final AuthSession session;
     final AppUser user;
@@ -47,11 +50,21 @@ public class MainFrame extends JFrame {
         this.workspace.normalize();
         transaksi.addAll(workspace.toTransactions());
         produk.addAll(workspace.toProducts());
+        this.laporan = new LaporanKeuangan(transaksi, produk, workspace.balanceSheet);
         actualDataImported = workspace.actualDataImported;
         setTitle("Warung Aju - Perencanaan dan Simulasi Keuangan UMKM");
         setSize(1360, 860);
         setMinimumSize(new Dimension(1040, 700));
-        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
+        addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowClosing(WindowEvent event) {
+                int answer = JOptionPane.showConfirmDialog(MainFrame.this,
+                    "Tutup aplikasi?",
+                    "Konfirmasi keluar", JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE);
+                if (answer == JOptionPane.YES_OPTION) dispose();
+            }
+        });
         setLocationRelativeTo(null);
         setIconImages(UI.windowIcons());
         build();
@@ -110,8 +123,8 @@ public class MainFrame extends JFrame {
 
         JPanel account = new JPanel(new FlowLayout(FlowLayout.RIGHT, 12, 0));
         account.setOpaque(false);
-        JLabel accountName = new JLabel((user.fullName == null || user.fullName.trim().isEmpty()
-            ? user.email : user.fullName) + "  /  UMKM");
+        JLabel accountName = new JLabel(user.fullName == null || user.fullName.trim().isEmpty()
+            ? user.email : user.fullName);
         accountName.setForeground(UI.TEXT_MUTED);
         accountName.setFont(new Font(UI.FONT, Font.BOLD, 13));
         JButton logout = UI.secondaryButton("Keluar");
@@ -206,6 +219,7 @@ public class MainFrame extends JFrame {
             snapshot.products.add(new WorkspaceData.ProductData(item));
         }
         snapshot.actualDataImported = actualDataImported;
+        snapshot.hppFormula = workspace.hppFormula;
         snapshot.simulation.ingredientPrice = workspace.simulation.ingredientPrice;
         snapshot.simulation.employeeCount = workspace.simulation.employeeCount;
         snapshot.simulation.salaryPerEmployee = workspace.simulation.salaryPerEmployee;
@@ -217,6 +231,8 @@ public class MainFrame extends JFrame {
         snapshot.cashFlow.monthlyExpenses = workspace.cashFlow.monthlyExpenses;
         snapshot.cashFlow.forecastMonths = workspace.cashFlow.forecastMonths;
         snapshot.cashFlow.forecastResult = workspace.cashFlow.forecastResult;
+        snapshot.balanceSheet.liabilities = workspace.balanceSheet.liabilities;
+        snapshot.balanceSheet.equity = workspace.balanceSheet.equity;
         return snapshot;
     }
 
@@ -300,16 +316,45 @@ public class MainFrame extends JFrame {
     }
 
     private void logout() {
-        try {
-            supabase.signOut(session);
-        } catch (java.io.IOException ex) {
-            JOptionPane.showMessageDialog(this,
-                "Sesi lokal ditutup, tetapi Supabase tidak dapat mengakhiri sesi: "
-                    + ex.getMessage(),
-                "Keluar", JOptionPane.WARNING_MESSAGE);
-        }
-        dispose();
-        new AuthFrame().setVisible(true);
+        int answer = JOptionPane.showConfirmDialog(this,
+            "Keluar dari akun Warung Aju sekarang?",
+            "Konfirmasi keluar akun", JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE);
+        if (answer != JOptionPane.YES_OPTION) return;
+        new SwingWorker<Void, Void>() {
+            @Override
+            protected Void doInBackground() throws Exception {
+                supabase.signOut(session);
+                return null;
+            }
+
+            @Override
+            protected void done() {
+                String warning = null;
+                try {
+                    get();
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                    warning = "Proses keluar dari Supabase terhenti.";
+                } catch (ExecutionException ex) {
+                    Throwable cause = ex.getCause();
+                    warning = "Supabase tidak dapat mengakhiri sesi: "
+                        + (cause == null || cause.getMessage() == null
+                            ? "kesalahan tidak diketahui." : cause.getMessage());
+                }
+                try {
+                    AuthSessionStore.clear();
+                } catch (java.io.IOException ex) {
+                    warning = (warning == null ? "" : warning + "\n")
+                        + "Sesi lokal tidak dapat dihapus: " + ex.getMessage();
+                }
+                if (warning != null) {
+                    JOptionPane.showMessageDialog(MainFrame.this, warning,
+                        "Keluar", JOptionPane.WARNING_MESSAGE);
+                }
+                dispose();
+                new AuthFrame(false).setVisible(true);
+            }
+        }.execute();
     }
 
 }

@@ -179,9 +179,16 @@ public class AccountDialog extends JDialog {
             "Hapus akun", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
         if (answer != JOptionPane.YES_OPTION) return;
         execute("Menghapus akun...", () -> owner.supabase.deleteOwnAccount(owner.session), () -> {
+            try {
+                AuthSessionStore.clear();
+            } catch (java.io.IOException ex) {
+                JOptionPane.showMessageDialog(this,
+                    "Akun terhapus, tetapi sesi lokal tidak dapat dihapus: " + ex.getMessage(),
+                    "Peringatan", JOptionPane.WARNING_MESSAGE);
+            }
             owner.dispose();
             dispose();
-            new AuthFrame().setVisible(true);
+            new AuthFrame(false).setVisible(true);
         });
     }
 

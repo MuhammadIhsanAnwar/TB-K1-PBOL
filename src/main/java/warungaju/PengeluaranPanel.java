@@ -103,7 +103,7 @@ public class PengeluaranPanel extends JPanel {
         catch (IOException ex) { error(ex); }
     }
     private void importExpenses() {
-        JFileChooser chooser = new JFileChooser(); if (chooser.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) return;
+        JFileChooser chooser = ImportFileChooser.create(); if (ImportFileChooser.showOpenDialog(this, chooser) != JFileChooser.APPROVE_OPTION) return;
         try {
             java.util.List<Transaksi> imported = new ExcelService().imporPengeluaran(chooser.getSelectedFile());
             if (imported.isEmpty()) { JOptionPane.showMessageDialog(this, "Tidak ada pengeluaran yang dapat diimpor."); return; }

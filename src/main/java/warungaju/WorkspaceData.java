@@ -9,13 +9,29 @@ public class WorkspaceData {
     public List<ProductData> products = new ArrayList<>();
     public SimulationSettings simulation = new SimulationSettings();
     public CashFlowSettings cashFlow = new CashFlowSettings();
+    public BalanceSheetSettings balanceSheet = new BalanceSheetSettings();
     public boolean actualDataImported;
+    public String hppFormula = HppFormula.DEFAULT_FORMULA;
 
     public void normalize() {
         if (transactions == null) transactions = new ArrayList<>();
         if (products == null) products = new ArrayList<>();
         if (simulation == null) simulation = new SimulationSettings();
         if (cashFlow == null) cashFlow = new CashFlowSettings();
+        if (balanceSheet == null) balanceSheet = new BalanceSheetSettings();
+        balanceSheet.normalize();
+        if (hppFormula == null || hppFormula.trim().isEmpty()) {
+            hppFormula = HppFormula.DEFAULT_FORMULA;
+        } else {
+            hppFormula = HppFormula.normalize(hppFormula);
+        }
+        for (ProductData product : products) {
+            if (product != null && product.productionCost >= 0
+                    && !Double.isInfinite(product.productionCost)
+                    && !Double.isNaN(product.productionCost)) {
+                HppFormula.calculateHpp(hppFormula, product.productionCost);
+            }
+        }
     }
 
     public List<Transaksi> toTransactions() {
@@ -43,7 +59,10 @@ public class WorkspaceData {
                 continue;
             }
             try {
-                result.add(new Produk(item.name, item.productionCost, item.sellingPrice, item.stock));
+                Produk product = new Produk(item.name, item.productionCost,
+                    item.sellingPrice, item.stock);
+                product.setHppFormula(hppFormula);
+                result.add(product);
             } catch (ValidasiException ex) {
                 // Data lama yang tidak valid tidak boleh menggagalkan seluruh workspace.
                 System.err.println("Produk dilewati (" + item.name + "): " + ex.getMessage());
@@ -113,5 +132,20 @@ public class WorkspaceData {
         public int forecastMonths = 0;
         /** Saldo akhir prediksi terakhir; hanya bermakna bila forecastMonths > 0. */
         public double forecastResult = 0;
+    }
+
+    public static class BalanceSheetSettings {
+        /** Null pada workspace lama berarti gunakan nilai bawaan yang menyeimbangkan neraca. */
+        public Double liabilities;
+        public Double equity;
+
+        private void normalize() {
+            if (liabilities != null && (!Double.isFinite(liabilities) || liabilities < 0)) {
+                throw new ValidasiException("Liabilitas harus berupa angka nol atau lebih.");
+            }
+            if (equity != null && !Double.isFinite(equity)) {
+                throw new ValidasiException("Ekuitas harus berupa angka yang valid.");
+            }
+        }
     }
 }

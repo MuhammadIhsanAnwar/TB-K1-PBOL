@@ -13,6 +13,7 @@ public class Produk implements Perhitungan {
     private double biayaProduksi;
     private double hargaJual;
     private int stok;
+    private String hppFormula = HppFormula.DEFAULT_FORMULA;
 
 
     // biayaProduksi adalah biaya untuk membuat SATU unit.
@@ -52,9 +53,12 @@ public class Produk implements Perhitungan {
 
     // ---------- Perhitungan ----------
 
-    // HPP per unit = biaya produksi satu unit (input sudah per unit)
     public double getHpp() {
-        return biayaProduksi;
+        return HppFormula.calculateHpp(hppFormula, biayaProduksi);
+    }
+
+    public String getHppFormula() {
+        return hppFormula;
     }
 
 
@@ -81,7 +85,15 @@ public class Produk implements Perhitungan {
     }
 
     public void setBiayaProduksi(double value) {
-        this.biayaProduksi = periksaBiaya(value);
+        double validated = periksaBiaya(value);
+        HppFormula.calculateHpp(hppFormula, validated);
+        this.biayaProduksi = validated;
+    }
+
+    public void setHppFormula(String formula) {
+        String normalized = HppFormula.normalize(formula);
+        HppFormula.calculateHpp(normalized, biayaProduksi);
+        this.hppFormula = normalized;
     }
 
     public void setHargaJual(double value) {

@@ -19,6 +19,13 @@ class AdminFrameTest {
     }
 
     @Test
+    void formatsRealtimeClockInIndonesianWib() {
+        assertEquals("Sabtu, 21 November 2026 08:42:45 WIB",
+            AdminFrame.formatClock(Instant.parse("2026-11-21T01:42:45Z")));
+        assertThrows(IllegalArgumentException.class, () -> AdminFrame.formatClock(null));
+    }
+
+    @Test
     void sortChoicesOrderNamesAndActivityDates() {
         DefaultTableModel model = new DefaultTableModel(new String[]{
             "Nomor", "Email", "Nama", "Role", "Status", "Terakhir aktif",

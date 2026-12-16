@@ -3,6 +3,11 @@ package warungaju;
 import java.awt.*;
 import java.io.File;
 import java.io.IOException;
+import java.math.BigDecimal;
+import java.math.BigInteger;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import javax.swing.*;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
@@ -45,12 +50,14 @@ public class ProdukPanel extends JPanel {
             + "<font color='#C8D0FF'>Kelola produk, biaya, dan margin keuntungan</font></html>"),
             BorderLayout.CENTER);
 
-        JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        JPanel actions = new JPanel(new GridLayout(2, 5, 8, 8));
         actions.setOpaque(false);
 
         JButton btnTambah = UI.button("Tambah Produk");
         JButton btnEdit = UI.secondaryButton("Edit");
+        JButton btnRumusHpp = UI.secondaryButton("Rumus HPP");
         JButton btnHapus = UI.secondaryButton("Hapus");
+        btnHapus.setToolTipText("Pilih beberapa produk dengan Ctrl/Shift + klik untuk menghapus sekaligus.");
         JButton btnTambahStok = UI.secondaryButton("Tambah Stok");
         JButton btnKurangiStok = UI.secondaryButton("Kurangi Stok");
         JButton btnTemplate = UI.secondaryButton("Template Excel");
@@ -63,6 +70,7 @@ public class ProdukPanel extends JPanel {
 
         actions.add(btnTambah);
         actions.add(btnEdit);
+        actions.add(btnRumusHpp);
         actions.add(btnHapus);
         actions.add(btnTambahStok);
         actions.add(btnKurangiStok);
@@ -77,11 +85,13 @@ public class ProdukPanel extends JPanel {
 
         // Tabel + pencarian berdasarkan nama produk (kolom 0)
         UI.styleTable(table);
+        table.setSelectionMode(ListSelectionModel.MULTIPLE_INTERVAL_SELECTION);
 
         final TableRowSorter<DefaultTableModel> sorter =
             new TableRowSorter<>(model);
 
         table.setRowSorter(sorter);
+        sorter.addRowSorterListener(event -> table.clearSelection());
 
         txtCari.getDocument().addDocumentListener(new DocumentListener() {
 
@@ -118,6 +128,7 @@ public class ProdukPanel extends JPanel {
         // Event handling tombol
         btnTambah.addActionListener(e -> formProduk(null));
         btnEdit.addActionListener(e -> edit());
+        btnRumusHpp.addActionListener(e -> aturRumusHpp());
         btnHapus.addActionListener(e -> hapus());
         btnTambahStok.addActionListener(e -> ubahStok(true));
         btnKurangiStok.addActionListener(e -> ubahStok(false));
@@ -125,6 +136,200 @@ public class ProdukPanel extends JPanel {
         btnImpor.addActionListener(e -> importExcel());
         btnExcel.addActionListener(e -> export(false));
         btnPdf.addActionListener(e -> export(true));
+    }
+
+    private void aturRumusHpp() {
+        String currentFormula = f.workspace.hppFormula;
+        JTextField fixedAmount = UI.input("2000");
+        JTextField percentage = UI.input("10");
+        JTextField manualFormula = UI.input(currentFormula);
+        JComboBox<String> method = new JComboBox<>(new String[]{
+            "Sama dengan Biaya per Unit",
+            "Tambah biaya tetap, misalnya biaya kemasan",
+            "Tambah persentase dari Biaya per Unit",
+            "Atur rumus sendiri (lanjutan)"
+        });
+
+        java.util.regex.Matcher fixedFormula = java.util.regex.Pattern
+            .compile("(?i)^\\s*biaya\\s*\\+\\s*(\\d+)\\s*$")
+            .matcher(currentFormula);
+        java.util.regex.Matcher percentageFormula = java.util.regex.Pattern
+            .compile("(?i)^\\s*biaya\\s*\\*\\s*\\(\\s*1\\s*\\+\\s*(\\d+(?:\\.\\d+)?)\\s*/\\s*100\\s*\\)\\s*$")
+            .matcher(currentFormula);
+        if ("biaya".equalsIgnoreCase(currentFormula.trim())) {
+            method.setSelectedIndex(0);
+        } else if (fixedFormula.matches()) {
+            method.setSelectedIndex(1);
+            fixedAmount.setText(fixedFormula.group(1));
+        } else if (percentageFormula.matches()) {
+            method.setSelectedIndex(2);
+            percentage.setText(percentageFormula.group(1));
+        } else {
+            method.setSelectedIndex(3);
+        }
+
+        JPanel methodRow = new JPanel(new BorderLayout(12, 0));
+        methodRow.setOpaque(false);
+        methodRow.setAlignmentX(Component.LEFT_ALIGNMENT);
+        JLabel methodLabel = new JLabel("Bagaimana HPP dihitung?");
+        methodLabel.setForeground(UI.TEXT_LIGHT);
+        methodRow.add(methodLabel, BorderLayout.WEST);
+        methodRow.add(method, BorderLayout.CENTER);
+
+        JPanel cards = new JPanel(new CardLayout());
+        cards.setOpaque(false);
+        cards.setAlignmentX(Component.LEFT_ALIGNMENT);
+        cards.add(hppInputCard("Biaya per Unit menjadi HPP tanpa tambahan.",
+            "Pilih cara lain jika ada biaya tambahan yang ingin dihitung."),
+            "0");
+        cards.add(hppInputCard("Tambahan biaya per unit (rupiah)", fixedAmount,
+            "Ketik angka saja, tanpa Rp atau pemisah ribuan. Contoh: 2000."),
+            "1");
+        cards.add(hppInputCard("Persentase tambahan (%)", percentage,
+            "Contoh: 10 berarti HPP ditambah 10% dari Biaya per Unit."),
+            "2");
+        cards.add(hppInputCard("Rumus HPP", manualFormula,
+            "Gunakan kata biaya sebagai Biaya per Unit. Contoh: biaya + 2000 "
+                + "atau biaya * 1.1. Operator yang tersedia: +, -, *, /, dan tanda kurung."),
+            "3");
+
+        JLabel formulaPreview = new JLabel();
+        formulaPreview.setForeground(UI.TEXT_MUTED);
+        formulaPreview.setAlignmentX(Component.LEFT_ALIGNMENT);
+        JLabel resultPreview = new JLabel();
+        resultPreview.setForeground(UI.GREEN);
+        resultPreview.setAlignmentX(Component.LEFT_ALIGNMENT);
+        JLabel introduction = UI.htmlLabel("<html><b>Atur HPP per unit</b><br>"
+            + "Pilih cara hitung yang sesuai. Hasilnya akan diterapkan ke semua produk.</html>");
+        introduction.setAlignmentX(Component.LEFT_ALIGNMENT);
+        JPanel content = new JPanel();
+        content.setOpaque(false);
+        content.setLayout(new BoxLayout(content, BoxLayout.Y_AXIS));
+        content.setBorder(BorderFactory.createEmptyBorder(6, 8, 6, 8));
+        content.add(introduction);
+        content.add(Box.createVerticalStrut(12));
+        content.add(methodRow);
+        content.add(Box.createVerticalStrut(8));
+        content.add(cards);
+        content.add(Box.createVerticalStrut(8));
+        content.add(formulaPreview);
+        content.add(Box.createVerticalStrut(4));
+        content.add(resultPreview);
+
+        Runnable updatePreview = () -> {
+            try {
+                String formula = formulaForHppMethod(
+                    method.getSelectedIndex(), fixedAmount.getText(),
+                    percentage.getText(), manualFormula.getText());
+                resultPreview.setForeground(UI.GREEN);
+                formulaPreview.setText("Rumus yang digunakan: " + formula);
+                if (f.produk.isEmpty()) {
+                    resultPreview.setText("Pratinjau hasil tersedia setelah ada produk.");
+                } else {
+                    Produk sample = f.produk.get(0);
+                    double hpp = HppFormula.calculateHpp(formula, sample.getBiayaProduksi());
+                    resultPreview.setText("Contoh " + sample.getNama() + ": Biaya per Unit "
+                        + UI.money(sample.getBiayaProduksi()) + " menghasilkan HPP " + UI.money(hpp));
+                }
+            } catch (ValidasiException ex) {
+                resultPreview.setForeground(UI.RED);
+                formulaPreview.setText("Periksa kembali rumus atau angka yang dimasukkan.");
+                resultPreview.setText(ex.getMessage());
+            }
+        };
+        method.addActionListener(e -> {
+            ((CardLayout) cards.getLayout()).show(cards, String.valueOf(method.getSelectedIndex()));
+            updatePreview.run();
+        });
+        DocumentListener previewListener = new DocumentListener() {
+            @Override
+            public void insertUpdate(DocumentEvent e) { updatePreview.run(); }
+            @Override
+            public void removeUpdate(DocumentEvent e) { updatePreview.run(); }
+            @Override
+            public void changedUpdate(DocumentEvent e) { updatePreview.run(); }
+        };
+        fixedAmount.getDocument().addDocumentListener(previewListener);
+        percentage.getDocument().addDocumentListener(previewListener);
+        manualFormula.getDocument().addDocumentListener(previewListener);
+        ((CardLayout) cards.getLayout()).show(cards, String.valueOf(method.getSelectedIndex()));
+        updatePreview.run();
+
+        int answer = JOptionPane.showConfirmDialog(this,
+            content, "Atur Rumus HPP",
+            JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+        if (answer != JOptionPane.OK_OPTION) return;
+
+        try {
+            String formula = formulaForHppMethod(
+                method.getSelectedIndex(), fixedAmount.getText(),
+                percentage.getText(), manualFormula.getText());
+            HppFormula.validateForProducts(formula, f.produk);
+            for (Produk product : f.produk) product.setHppFormula(formula);
+            f.workspace.hppFormula = formula;
+            f.persistWorkspace();
+            JOptionPane.showMessageDialog(this,
+                "Rumus diterapkan pada " + f.produk.size() + " produk.");
+        } catch (ValidasiException ex) {
+            peringatan(ex.getMessage());
+        }
+    }
+
+    private JPanel hppInputCard(String label, String help) {
+        JPanel panel = new JPanel(new BorderLayout(0, 6));
+        panel.setOpaque(false);
+        JLabel title = new JLabel(label);
+        title.setForeground(UI.TEXT_LIGHT);
+        panel.add(title, BorderLayout.NORTH);
+        panel.add(UI.htmlLabel("<html>" + help + "</html>"), BorderLayout.CENTER);
+        return panel;
+    }
+
+    private JPanel hppInputCard(String label, JTextField input, String help) {
+        JPanel panel = new JPanel(new BorderLayout(0, 6));
+        panel.setOpaque(false);
+        JLabel title = new JLabel(label);
+        title.setForeground(UI.TEXT_LIGHT);
+        JPanel fieldContent = new JPanel(new BorderLayout(0, 6));
+        fieldContent.setOpaque(false);
+        fieldContent.add(title, BorderLayout.NORTH);
+        fieldContent.add(input, BorderLayout.CENTER);
+        fieldContent.add(UI.htmlLabel("<html>" + help + "</html>"), BorderLayout.SOUTH);
+        panel.add(fieldContent, BorderLayout.CENTER);
+        return panel;
+    }
+
+    static String formulaForHppMethod(int method, String fixedAmount,
+            String percentage, String manualFormula) {
+        switch (method) {
+            case 0:
+                return "biaya";
+            case 1:
+                return formulaWithFixedAddition(fixedAmount);
+            case 2:
+                return formulaWithPercentageAddition(percentage);
+            case 3:
+                return HppFormula.normalize(manualFormula);
+            default:
+                throw new ValidasiException("Pilih cara menghitung HPP.");
+        }
+    }
+
+    static String formulaWithFixedAddition(String input) {
+        String value = input == null ? "" : input.trim();
+        if (!value.matches("\\d+")) {
+            throw new ValidasiException("Tambahan biaya harus berupa angka rupiah, misalnya 2000.");
+        }
+        return "biaya + " + new BigInteger(value).toString();
+    }
+
+    static String formulaWithPercentageAddition(String input) {
+        String value = input == null ? "" : input.trim().replace(',', '.');
+        if (!value.matches("\\d+(\\.\\d+)?")) {
+            throw new ValidasiException("Persentase harus berupa angka, misalnya 10.");
+        }
+        String normalized = new BigDecimal(value).stripTrailingZeros().toPlainString();
+        return "biaya * (1 + " + normalized + " / 100)";
     }
 
 
@@ -164,6 +369,26 @@ public class ProdukPanel extends JPanel {
         return f.produk.get(indeks);
     }
 
+    static List<Integer> selectedProductIndices(JTable table, int productCount) {
+        int[] selectedRows = table.getSelectedRows();
+        if (selectedRows.length == 0) {
+            throw new ValidasiException("Pilih satu atau beberapa produk di tabel terlebih dahulu.");
+        }
+
+        List<Integer> selected = new ArrayList<>();
+        for (int viewRow : selectedRows) {
+            if (viewRow < 0 || viewRow >= table.getRowCount()) {
+                throw new ValidasiException("Pilihan produk sudah tidak valid. Pilih ulang produk.");
+            }
+            int modelRow = table.convertRowIndexToModel(viewRow);
+            if (modelRow < 0 || modelRow >= productCount) {
+                throw new ValidasiException("Pilihan produk sudah tidak valid. Pilih ulang produk.");
+            }
+            selected.add(modelRow);
+        }
+        return selected;
+    }
+
 
     // ---------- Aksi tombol ----------
 
@@ -180,19 +405,19 @@ public class ProdukPanel extends JPanel {
     private void hapus() {
 
         try {
-
-            Produk p = produkDipilih();
+            List<Integer> selected = selectedProductIndices(table, f.produk.size());
 
             int pilihan = JOptionPane.showConfirmDialog(
                 this,
-                "Hapus produk \"" + p.getNama() + "\"?",
+                "Hapus " + selected.size() + " produk yang dipilih?",
                 "Konfirmasi Hapus",
                 JOptionPane.YES_NO_OPTION,
                 JOptionPane.WARNING_MESSAGE
             );
 
             if (pilihan == JOptionPane.YES_OPTION) {
-                f.produk.remove(p);
+                Collections.sort(selected, Collections.reverseOrder());
+                for (Integer index : selected) f.produk.remove(index.intValue());
                 muatUlang();
                 f.persistWorkspace();
             }
@@ -251,11 +476,14 @@ public class ProdukPanel extends JPanel {
     }
 
     private void importExcel() {
-        JFileChooser chooser = new JFileChooser();
-        if (chooser.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) return;
+        JFileChooser chooser = ImportFileChooser.create();
+        if (ImportFileChooser.showOpenDialog(this, chooser) != JFileChooser.APPROVE_OPTION) return;
         try {
             java.util.List<Produk> imported = new ExcelService().imporProduk(chooser.getSelectedFile());
-            for (Produk item : imported) periksaDuplikat(item.getNama(), null);
+            for (Produk item : imported) {
+                item.setHppFormula(f.workspace.hppFormula);
+                periksaDuplikat(item.getNama(), null);
+            }
             if (imported.isEmpty()) { peringatan("File tidak memiliki baris produk untuk diimpor."); return; }
             int answer = JOptionPane.showConfirmDialog(this, "Impor " + imported.size()
                 + " produk beserta HPP dan stok awal?", "Konfirmasi impor", JOptionPane.OK_CANCEL_OPTION);
@@ -351,6 +579,7 @@ public class ProdukPanel extends JPanel {
         // 2. Buat object sementara: constructor Produk memvalidasi semua nilai.
         //    Jika ada yang salah, ValidasiException dilempar dan data lama tidak berubah.
         Produk baru = new Produk(nama, biayaProduksi, hargaJual, stokProduk);
+        baru.setHppFormula(f.workspace.hppFormula);
 
         // 3. Nama produk tidak boleh kembar
         periksaDuplikat(baru.getNama(), lama);

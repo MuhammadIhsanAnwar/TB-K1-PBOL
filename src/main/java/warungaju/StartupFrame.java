@@ -21,7 +21,9 @@ class StartupFrame extends JFrame {
     private static final int CONNECTION_CHECK_TIMEOUT_MS = 10000;
     private final JLabel connectionStatus = new JLabel(
         "Memeriksa koneksi internet dan layanan Warung Aju...", SwingConstants.CENTER);
+    private final JLabel subtitle = new JLabel("Menyiapkan Aplikasi ...", SwingConstants.CENTER);
     private final JProgressBar progress = new JProgressBar();
+    private final JProgressBar connectionBar = new JProgressBar(0, 100);
     private boolean startupTransitioned;
 
     StartupFrame() {
@@ -59,8 +61,6 @@ class StartupFrame extends JFrame {
         welcomeContainer.setAlignmentX(CENTER_ALIGNMENT);
         welcomeContainer.add(welcome, BorderLayout.CENTER);
 
-        JLabel subtitle = new JLabel(
-            "Menyiapkan Aplikasi ...", SwingConstants.CENTER);
         subtitle.setForeground(UI.TEXT_MUTED);
         subtitle.setFont(new Font(UI.FONT, Font.PLAIN, 14));
         subtitle.setAlignmentX(CENTER_ALIGNMENT);
@@ -79,6 +79,15 @@ class StartupFrame extends JFrame {
         progress.setMaximumSize(new Dimension(420, 10));
         progress.setAlignmentX(CENTER_ALIGNMENT);
 
+        connectionBar.setStringPainted(true);
+        connectionBar.setString("Memeriksa koneksi...");
+        connectionBar.setBorderPainted(false);
+        connectionBar.setBackground(UI.GLASS_BORDER);
+        connectionBar.setForeground(UI.GREEN);
+        connectionBar.setPreferredSize(new Dimension(420, 22));
+        connectionBar.setMaximumSize(new Dimension(420, 22));
+        connectionBar.setAlignmentX(CENTER_ALIGNMENT);
+
         content.add(logo);
         content.add(Box.createVerticalStrut(8));
         content.add(welcomeContainer);
@@ -87,6 +96,8 @@ class StartupFrame extends JFrame {
         content.add(Box.createVerticalStrut(22));
         content.add(progress);
         content.add(Box.createVerticalStrut(10));
+        content.add(connectionBar);
+        content.add(Box.createVerticalStrut(8));
         content.add(connectionStatus);
         card.add(content, BorderLayout.CENTER);
         root.add(card);
@@ -111,10 +122,14 @@ class StartupFrame extends JFrame {
                 try {
                     SupabaseClient.ConnectionCheck result = get();
                     if (result.httpStatus >= 400) {
+                        connectionBar.setValue(100);
+                        connectionBar.setString("Internet tersambung");
                         connectionStatus.setForeground(UI.RED);
                         connectionStatus.setText("Internet tersambung, layanan tidak merespons normal "
                             + "(HTTP " + result.httpStatus + ").");
                     } else {
+                        connectionBar.setValue(connectionStrength(result.elapsedMillis));
+                        connectionBar.setString("Internet tersambung");
                         connectionStatus.setForeground(UI.TEXT_MUTED);
                         connectionStatus.setText(connectionQuality(result.elapsedMillis)
                             + " · " + result.elapsedMillis + " ms");
@@ -133,8 +148,10 @@ class StartupFrame extends JFrame {
         };
         timeout.addActionListener(event -> {
             if (startupTransitioned) return;
+            connectionBar.setValue(0);
+            connectionBar.setString("Koneksi belum tersedia");
             connectionStatus.setForeground(UI.RED);
-            connectionStatus.setText("Pemeriksaan koneksi terlalu lama. Membuka halaman masuk...");
+            connectionStatus.setText("Pemeriksaan koneksi terlalu lama. Melanjutkan...");
             worker.cancel(true);
             finishStartup();
         });
@@ -149,21 +166,34 @@ class StartupFrame extends JFrame {
         progress.setIndeterminate(false);
         progress.setValue(100);
         Timer next = new Timer(900, event -> {
-            new AuthFrame().setVisible(true);
-            dispose();
+            setSubtitle("Memulihkan sesi...");
+            AuthFrame auth = new AuthFrame(false, this::dispose);
+            auth.restoreSavedSessionFromStartup();
         });
         next.setRepeats(false);
         next.start();
     }
 
     private void showConnectionUnavailable() {
+        connectionBar.setValue(0);
+        connectionBar.setString("Koneksi belum tersedia");
         connectionStatus.setForeground(UI.RED);
         connectionStatus.setText("Koneksi belum tersedia · periksa internet Anda.");
+    }
+
+    private void setSubtitle(String text) {
+        subtitle.setText(text);
     }
 
     static String connectionQuality(long elapsedMillis) {
         if (elapsedMillis <= 600) return "Koneksi lancar";
         if (elapsedMillis <= 1500) return "Koneksi cukup lambat";
         return "Koneksi lambat";
+    }
+
+    static int connectionStrength(long elapsedMillis) {
+        if (elapsedMillis <= 600) return 100;
+        if (elapsedMillis <= 1500) return 75;
+        return 45;
     }
 }

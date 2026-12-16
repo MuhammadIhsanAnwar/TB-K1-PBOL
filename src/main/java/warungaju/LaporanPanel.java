@@ -27,6 +27,12 @@ public class LaporanPanel extends JPanel {
 
         JPanel actions = new JPanel();
         actions.setOpaque(false);
+        JButton editLiabilities = UI.secondaryButton("Input Liabilitas");
+        editLiabilities.addActionListener(event -> inputLiabilitas(f));
+        actions.add(editLiabilities);
+        JButton editEquity = UI.secondaryButton("Input Ekuitas");
+        editEquity.addActionListener(event -> inputEkuitas(f));
+        actions.add(editEquity);
         JButton exportPdf = UI.secondaryButton("Ekspor PDF");
         exportPdf.addActionListener(event -> exportPdf(f));
         actions.add(exportPdf);
@@ -34,6 +40,76 @@ public class LaporanPanel extends JPanel {
         exportExcel.addActionListener(event -> exportExcel(f));
         actions.add(exportExcel);
         add(actions, BorderLayout.SOUTH);
+    }
+
+    private void inputLiabilitas(MainFrame frame) {
+        WorkspaceData.BalanceSheetSettings settings = frame.workspace.balanceSheet;
+        double liabilitas = settings.liabilities == null ? 0 : settings.liabilities;
+        JTextField liabilityField = UI.input(UI.money(liabilitas));
+        JPanel form = UI.formGrid();
+        UI.field(form, new GridBagConstraints(), "Total Liabilitas (utang)", liabilityField, 0);
+
+        JLabel help = UI.htmlLabel("<html>Masukkan total kewajiban atau utang usaha. "
+            + "Nilai Liabilitas tidak boleh negatif.</html>");
+        int answer = JOptionPane.showConfirmDialog(this, new Object[]{help, form},
+            "Input Liabilitas", JOptionPane.OK_CANCEL_OPTION,
+            JOptionPane.PLAIN_MESSAGE);
+        if (answer != JOptionPane.OK_OPTION) return;
+
+        try {
+            settings.liabilities = parseBalanceAmount(
+                liabilityField.getText(), "Liabilitas", false);
+            frame.persistWorkspace();
+        } catch (ValidasiException ex) {
+            JOptionPane.showMessageDialog(this, ex.getMessage(),
+                "Input Liabilitas tidak valid", JOptionPane.WARNING_MESSAGE);
+        }
+    }
+
+    private void inputEkuitas(MainFrame frame) {
+        WorkspaceData.BalanceSheetSettings settings = frame.workspace.balanceSheet;
+        double totalAset = new LaporanNeraca(frame.transaksi, frame.produk).totalAset();
+        double liabilitas = settings.liabilities == null ? 0 : settings.liabilities;
+        double ekuitas = settings.equity == null ? totalAset - liabilitas : settings.equity;
+        JTextField equityField = UI.input(UI.money(ekuitas));
+        JPanel form = UI.formGrid();
+        UI.field(form, new GridBagConstraints(), "Total Ekuitas (modal)", equityField, 0);
+
+        JLabel help = UI.htmlLabel("<html>Masukkan modal atau ekuitas usaha. "
+            + "Ekuitas boleh bernilai negatif. Agar neraca seimbang, "
+            + "Liabilitas + Ekuitas harus sama dengan Total Aset.</html>");
+        int answer = JOptionPane.showConfirmDialog(this, new Object[]{help, form},
+            "Input Ekuitas", JOptionPane.OK_CANCEL_OPTION,
+            JOptionPane.PLAIN_MESSAGE);
+        if (answer != JOptionPane.OK_OPTION) return;
+
+        try {
+            settings.equity = parseBalanceAmount(
+                equityField.getText(), "Ekuitas", true);
+            frame.persistWorkspace();
+        } catch (ValidasiException ex) {
+            JOptionPane.showMessageDialog(this, ex.getMessage(),
+                "Input Ekuitas tidak valid", JOptionPane.WARNING_MESSAGE);
+        }
+    }
+
+    static double parseBalanceAmount(String text, String label, boolean allowNegative) {
+        String normalized = text == null ? "" : text.trim()
+            .replace("Rp", "").replace("rp", "").replace(" ", "")
+            .replace(".", "").replace(",", ".");
+        if (!normalized.matches("-?\\d+(\\.\\d+)?")) {
+            throw new ValidasiException(label
+                + " harus berupa angka rupiah, misalnya Rp 1.500.000.");
+        }
+
+        double value = Double.parseDouble(normalized);
+        if (Double.isNaN(value) || Double.isInfinite(value)) {
+            throw new ValidasiException(label + " harus berupa angka yang valid.");
+        }
+        if (!allowNegative && value < 0) {
+            throw new ValidasiException("Liabilitas tidak boleh bernilai negatif.");
+        }
+        return value;
     }
 
     private void exportPdf(MainFrame frame) {
