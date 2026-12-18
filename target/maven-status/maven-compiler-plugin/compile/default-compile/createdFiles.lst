@@ -45,6 +45,7 @@ warungaju\AuthFrame$11.class
 warungaju\AuthFrame$12.class
 warungaju\AuthFrame$3.class
 warungaju\AdminFrame$RowNumberRenderer.class
+warungaju\MonthlyBarChart.class
 warungaju\WorkspaceData$BalanceSheetSettings.class
 warungaju\AuthFrame$AccountData.class
 warungaju\AdminFrame$1.class
@@ -55,6 +56,7 @@ warungaju\AccountDialog$1.class
 warungaju\SupabaseClient$ConnectionCheck.class
 warungaju\Main.class
 warungaju\ImportFileChooser.class
+warungaju\MonthlyBarChart$Metric.class
 warungaju\AdminFrame$2.class
 warungaju\AdminFrame$8.class
 warungaju\AuthFrame$2.class

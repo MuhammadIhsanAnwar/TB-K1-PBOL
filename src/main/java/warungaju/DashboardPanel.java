@@ -3,6 +3,7 @@ package warungaju;
 import java.awt.*;
 import java.io.File;
 import java.io.IOException;
+import java.time.YearMonth;
 import java.util.ArrayList;
 import javax.swing.*;
 
@@ -40,6 +41,18 @@ public class DashboardPanel extends JPanel {
         JPanel center = new JPanel(new BorderLayout(15, 15));
         center.setOpaque(false);
         center.add(cards, BorderLayout.NORTH);
+
+        JPanel charts = new JPanel(new GridLayout(1, 3, 14, 0));
+        charts.setOpaque(false);
+        charts.setPreferredSize(new Dimension(0, 250));
+        YearMonth bulanAkhir = YearMonth.now();
+        charts.add(chartCard("Grafik transaksi", f.transaksi,
+            MonthlyBarChart.Metric.TRANSACTIONS, UI.AMBER, bulanAkhir));
+        charts.add(chartCard("Grafik pendapatan", f.transaksi,
+            MonthlyBarChart.Metric.INCOME, UI.GREEN, bulanAkhir));
+        charts.add(chartCard("Grafik pengeluaran", f.transaksi,
+            MonthlyBarChart.Metric.EXPENSE, UI.RED, bulanAkhir));
+        center.add(charts, BorderLayout.CENTER);
         
         JPanel info = UI.glassPanel();
         info.setBorder(BorderFactory.createEmptyBorder(26, 28, 26, 28));
@@ -67,8 +80,24 @@ public class DashboardPanel extends JPanel {
         activity.add(shortcuts, BorderLayout.SOUTH);
         info.add(activity, BorderLayout.CENTER);
         
-        center.add(info, BorderLayout.CENTER);
+        center.add(info, BorderLayout.SOUTH);
         add(center, BorderLayout.CENTER);
+    }
+
+    private JPanel chartCard(String title, java.util.List<Transaksi> transactions,
+            MonthlyBarChart.Metric metric, Color color, YearMonth endMonth) {
+        JPanel card = UI.glassPanel();
+        card.setBorder(BorderFactory.createEmptyBorder(15, 14, 12, 14));
+        JLabel heading = new JLabel(title);
+        heading.setFont(new Font(UI.FONT, Font.BOLD, 14));
+        heading.setForeground(UI.TEXT_LIGHT);
+        card.add(heading, BorderLayout.NORTH);
+        card.add(new MonthlyBarChart(transactions, metric, color, endMonth), BorderLayout.CENTER);
+        JLabel caption = new JLabel("Per bulan - 6 bulan terakhir");
+        caption.setFont(new Font(UI.FONT, Font.PLAIN, 11));
+        caption.setForeground(UI.TEXT_MUTED);
+        card.add(caption, BorderLayout.SOUTH);
+        return card;
     }
 
     private JButton shortcut(String label, final String page, final MainFrame frame) {
