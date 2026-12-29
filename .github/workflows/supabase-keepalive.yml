@@ -37,7 +37,6 @@ jobs:
             --request POST \
             --url "${SUPABASE_URL%/}/rest/v1/rpc/keepalive" \
             --header "apikey: ${SUPABASE_PUBLISHABLE_KEY}" \
-            --header "Authorization: Bearer ${SUPABASE_PUBLISHABLE_KEY}" \
             --header 'Content-Type: application/json' \
             --data '{}')"
 
