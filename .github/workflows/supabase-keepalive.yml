@@ -1,0 +1,52 @@
+name: Supabase Keep Alive
+
+on:
+  schedule:
+    # 08:17 and 20:17 WIB (UTC+7)
+    - cron: '17 1,13 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supabase-keepalive
+  cancel-in-progress: false
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Call Supabase keepalive RPC
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "${SUPABASE_URL:-}" ] || [ -z "${SUPABASE_PUBLISHABLE_KEY:-}" ]; then
+            echo "Required GitHub Actions secrets are missing."
+            exit 1
+          fi
+
+          response_file="$(mktemp)"
+          status="$(curl --silent --show-error \
+            --output "$response_file" \
+            --write-out '%{http_code}' \
+            --request POST \
+            --url "${SUPABASE_URL%/}/rest/v1/rpc/keepalive" \
+            --header "apikey: ${SUPABASE_PUBLISHABLE_KEY}" \
+            --header 'Authorization: Bearer ${SUPABASE_PUBLISHABLE_KEY}' \
+            --header 'Content-Type: application/json' \
+            --data '{}')"
+
+          body="$(cat "$response_file")"
+          rm -f "$response_file"
+
+          if [ "$status" != "200" ] || [ "$body" != '"ok"' ]; then
+            echo "Supabase keepalive failed (HTTP ${status}). Response: ${body}"
+            exit 1
+          fi
+
+          echo "Supabase database keepalive succeeded (HTTP ${status})."
