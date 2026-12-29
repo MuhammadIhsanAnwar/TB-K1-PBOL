@@ -1,14 +1,21 @@
 -- Jalankan sekali melalui Supabase Dashboard > SQL Editor.
--- RPC ini tidak membaca atau mengubah data pengguna.
--- Tujuannya hanya menjalankan query database ringan secara berkala.
+-- Fungsi menjalankan pembacaan ringan pada tabel users tanpa mengembalikan
+-- atau mengubah data pengguna. SECURITY DEFINER diperlukan karena anon
+-- tidak memiliki izin SELECT langsung pada tabel users (yang dilindungi RLS).
 
 create or replace function public.keepalive()
 returns text
-language sql
-security invoker
+language plpgsql
+security definer
 set search_path = ''
 as $$
-    select 'ok'::text;
+begin
+    perform 1
+    from public.users
+    limit 1;
+
+    return 'ok';
+end;
 $$;
 
 revoke all on function public.keepalive() from public;
